@@ -7,7 +7,7 @@ const HomePage = () => {
   return (
     <div className="w-full flex-1 flex flex-col bg-gradient-to-b from-[#090b16] via-[#0d1430] to-[#05060b] text-white">
       {/* Hero Section */}
-      <section className="relative w-full pt-36 pb-20 text-center overflow-hidden flex items-center justify-center min-h-[550px]">
+      <section className="relative w-full pt-24 pb-12 sm:pt-36 sm:pb-20 text-center overflow-hidden flex items-center justify-center min-h-[420px] sm:min-h-[550px]">
         {/* Background Image */}
         <div
           className="absolute inset-0 bg-cover bg-center transition-all duration-500"
@@ -28,19 +28,19 @@ const HomePage = () => {
           </span>
 
           {/* Main Title */}
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-serif font-extrabold text-white tracking-tight mb-4 drop-shadow-md">
+          <h1 className="text-3xl sm:text-5xl md:text-6xl font-serif font-extrabold text-white tracking-tight mb-4 drop-shadow-md">
             Every event, beautifully arranged.
           </h1>
 
           {/* Subtext */}
-          <p className="text-slate-200 text-base sm:text-lg max-w-2xl mx-auto leading-relaxed mb-8 drop-shadow">
+          <p className="text-slate-200 text-sm sm:text-lg max-w-2xl mx-auto leading-relaxed mb-7 sm:mb-8 drop-shadow">
             Browse decor, DJ setups, chairs and event supplies &mdash; no login needed until you&apos;re ready to book.
           </p>
 
           {/* Browse Categories CTA */}
           <Link
             to="/catalog"
-            className="bg-amber-500 hover:bg-amber-400 text-black font-bold px-8 py-3.5 rounded-full text-lg shadow-lg hover:shadow-amber-500/25 transition-all hover:scale-105"
+            className="bg-amber-500 hover:bg-amber-400 text-black font-bold px-7 py-3 sm:px-8 sm:py-3.5 rounded-full text-base sm:text-lg shadow-lg hover:shadow-amber-500/25 transition-all hover:scale-105 active:scale-95"
           >
             Browse Categories
           </Link>

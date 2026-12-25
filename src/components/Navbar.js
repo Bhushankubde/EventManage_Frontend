@@ -26,8 +26,9 @@ export const Navbar = () => {
       const notifs = res || [];
       setNotifications(notifs);
 
-      // seen tracking
-      const seenIds = JSON.parse(localStorage.getItem('eventdeco_seen_notifications') || '[]');
+      // seen tracking scoped per user
+      const seenKey = `eventdeco_seen_notifications_${user?.email || 'guest'}`;
+      const seenIds = JSON.parse(localStorage.getItem(seenKey) || '[]');
       const unseen = notifs.filter(n => n.id && !seenIds.includes(n.id));
       setUnreadCount(unseen.length);
       setHasNewNotif(unseen.length > 0);
@@ -49,9 +50,13 @@ export const Navbar = () => {
   useEffect(() => {
     const handleNewNotification = (e) => {
       const notif = e.detail;
+      if (!user?.email || !notif?.recipientEmail || notif.recipientEmail.toLowerCase() !== user.email.toLowerCase()) {
+        return;
+      }
       setNotifications(prev => {
         const next = [notif, ...prev];
-        const seenIds = JSON.parse(localStorage.getItem('eventdeco_seen_notifications') || '[]');
+        const seenKey = `eventdeco_seen_notifications_${user.email}`;
+        const seenIds = JSON.parse(localStorage.getItem(seenKey) || '[]');
         const unseen = next.filter(n => n.id && !seenIds.includes(n.id));
         setUnreadCount(unseen.length);
         setHasNewNotif(unseen.length > 0);
@@ -59,14 +64,14 @@ export const Navbar = () => {
       });
       
       toast.success(notif.message, {
-        description: "System Alert",
-        duration: 6000
+        description: "Booking Alert",
+        duration: 5000
       });
     };
 
     window.addEventListener('new-notification', handleNewNotification);
     return () => window.removeEventListener('new-notification', handleNewNotification);
-  }, []);
+  }, [user?.email]);
 
   const handleSearchSubmit = (e) => {
     e.preventDefault();
@@ -81,7 +86,7 @@ export const Navbar = () => {
 
   return (
     <header className="fixed top-0 left-0 right-0 w-full bg-[#070914]/95 backdrop-blur-md border-b border-white/10 z-50 shadow-2xl transition-all">
-      <div className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-6 lg:px-8 py-1.5 md:py-2 gap-4">
+      <div className="max-w-7xl mx-auto flex items-center justify-between px-3 sm:px-6 lg:px-8 py-1.5 md:py-2 gap-2 sm:gap-4">
         {/* Logo */}
         <Link to={logoRedirectPath} className="flex-shrink-0 flex items-center">
           <img src="/images/logo.png" alt="EventDeco Logo" className="h-10 sm:h-14 md:h-18 lg:h-22 w-auto object-contain transition-all duration-300 hover:scale-[1.03]" />
@@ -140,10 +145,11 @@ export const Navbar = () => {
                   const nextShow = !showDropdown;
                   setShowDropdown(nextShow);
                   if (nextShow) {
-                    const seenIds = JSON.parse(localStorage.getItem('eventdeco_seen_notifications') || '[]');
+                    const seenKey = `eventdeco_seen_notifications_${user?.email || 'guest'}`;
+                    const seenIds = JSON.parse(localStorage.getItem(seenKey) || '[]');
                     const currentIds = notifications.map(n => n.id).filter(Boolean);
                     const updatedSeenIds = Array.from(new Set([...seenIds, ...currentIds]));
-                    localStorage.setItem('eventdeco_seen_notifications', JSON.stringify(updatedSeenIds));
+                    localStorage.setItem(seenKey, JSON.stringify(updatedSeenIds));
                     setUnreadCount(0);
                     setHasNewNotif(false);
                   }
@@ -161,7 +167,7 @@ export const Navbar = () => {
 
               {/* Notifications Dropdown */}
               {showDropdown && (
-                <div className="absolute right-0 mt-3 w-72 sm:w-80 bg-[#0f1224] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 mt-3 sm:w-80 max-w-[calc(100vw-2rem)] bg-[#0f1224] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
                   <div className="p-4 border-b border-white/5 bg-white/2 flex justify-between items-center">
                     <h4 className="text-xs font-bold text-white uppercase tracking-wider">Alerts & Notifications</h4>
                     <button
@@ -194,7 +200,7 @@ export const Navbar = () => {
           {!isAuthenticated ? (
             <Link
               to="/login"
-              className="text-white hover:text-amber-400 border border-white/30 hover:border-amber-400 px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors"
+              className="text-white hover:text-amber-400 border border-white/30 hover:border-amber-400 px-3 sm:px-4 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors whitespace-nowrap"
             >
               Login
             </Link>

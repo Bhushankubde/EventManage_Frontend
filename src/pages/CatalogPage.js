@@ -163,8 +163,8 @@ const CatalogPage = () => {
   });
 
   return (
-    <div className="dark flex-1 flex flex-col bg-gradient-to-b from-[#090b16] via-[#0d1430] to-[#05060b] text-white pt-28 sm:pt-36 lg:pt-40 pb-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto">
+    <div className="dark flex-1 flex flex-col bg-gradient-to-b from-[#090b16] via-[#0d1430] to-[#05060b] text-white pt-20 sm:pt-36 lg:pt-40 pb-12 px-4 sm:px-6 lg:px-8 overflow-x-hidden">
+      <div className="w-full max-w-7xl mx-auto">
         {/* Premium Horizontal Categories Carousel */}
         <div className="mb-10 animate-in fade-in duration-700">
           <div className="flex items-center justify-between mb-4">
@@ -184,7 +184,7 @@ const CatalogPage = () => {
               ))}
             </div>
           ) : (
-            <div className="flex items-center gap-3 overflow-x-auto pb-4 pt-1 px-1 scrollbar-hide -mx-4 px-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+            <div className="w-full flex items-center gap-2.5 sm:gap-3 overflow-x-auto pb-3 pt-1 px-0.5 scrollbar-hide">
               {/* Dynamic Category Cards */}
               {categories
                 .slice()
@@ -225,21 +225,27 @@ const CatalogPage = () => {
           )}
         </div>
 
-        {/* Mobile Filter Toggle Button */}
-        <div className="md:hidden flex items-center justify-between mb-4 bg-[#0d122b]/40 border border-white/5 p-4 rounded-2xl">
+        {/* Filter Toggle Button (closed by default on all screens) */}
+        <div className="flex items-center mb-6 bg-[#0d122b]/40 border border-white/5 px-4 py-3 rounded-2xl">
           <button
             onClick={() => setIsFilterOpen(!isFilterOpen)}
-            className="flex items-center gap-2 text-xs font-bold text-white bg-amber-500 text-black px-4 py-2.5 rounded-xl cursor-pointer"
+            className="flex items-center gap-2 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-black px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
           >
-            <Filter className="w-4 h-4" /> {isFilterOpen ? 'Hide Filters' : 'Show Filters'}
+            <Filter className="w-4 h-4" />
+            <span>{isFilterOpen ? 'Hide Filters' : 'Show Filters'}</span>
+            {(searchTerm || minPrice || maxPrice) && (
+              <span className="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-black text-amber-400 font-extrabold">
+                Active
+              </span>
+            )}
           </button>
-          <span className="text-xs text-slate-400 font-medium">{displayItems.length} items</span>
         </div>
 
         <div className="flex flex-col md:flex-row gap-8">
 
           {/* Sidebar Filters */}
-          <aside className={`w-full md:w-64 flex-shrink-0 space-y-6 ${isFilterOpen ? 'block' : 'hidden md:block'}`}>
+          {isFilterOpen && (
+            <aside className="w-full md:w-64 flex-shrink-0 space-y-6 animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="glass-panel p-5 rounded-2xl border border-white/5 bg-gradient-to-br from-[#0d122b]/40 to-[#05060b]/95 shadow-xl">
               <h2 className="font-bold text-lg mb-4 flex items-center gap-2 text-white">
                 <Filter className="w-5 h-5" /> Filters
@@ -325,6 +331,7 @@ const CatalogPage = () => {
               <button className="text-xs font-semibold text-amber-400 hover:underline cursor-pointer">Contact Sales</button>
             </div>
           </aside>
+          )}
 
           {/* Main Content Area */}
           <div className="flex-1">
@@ -358,42 +365,41 @@ const CatalogPage = () => {
                   <p className="text-slate-400 mt-2">No items are currently listed under this category.</p>
                 </div>
               ) : (
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
                   {displayItems.map(item => (
-                    <div key={item.id} className="group flex flex-col p-4 rounded-2xl bg-gradient-to-br from-[#0d122b]/50 to-[#05060b]/90 border border-white/5 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-amber-400/30 hover:shadow-2xl">
+                    <div key={item.id} className="min-w-0 overflow-hidden group flex flex-col p-2.5 sm:p-4 rounded-2xl bg-gradient-to-br from-[#0d122b]/50 to-[#05060b]/90 border border-white/5 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-amber-400/30 hover:shadow-2xl">
                       <div 
                         onClick={() => navigate(`/items/${item.id}`)} 
-                        className="aspect-[3/2] w-full bg-slate-900 rounded-xl overflow-hidden relative border border-white/5 cursor-pointer animate-in duration-500"
+                        className="h-28 sm:h-36 md:h-40 w-full bg-slate-900 rounded-xl overflow-hidden relative border border-white/5 cursor-pointer animate-in duration-500"
                       >
                         <SafeLazyImage
                           src={item.imageUrl}
                           fallbackSrc="https://images.unsplash.com/photo-1508215885820-4585e5610d32?w=500&q=80"
                           alt={item.name}
-                          effect="blur"
                           className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-in-out"
                         />
-                        <div className={`absolute top-2 right-2 px-2 py-0.5 text-[9px] font-black uppercase tracking-wider rounded backdrop-blur border shadow-sm ${
+                        <div className={`absolute top-1.5 right-1.5 sm:top-2 sm:right-2 px-1.5 sm:px-2 py-0.5 text-[8px] sm:text-[9px] font-black uppercase tracking-wider rounded backdrop-blur border shadow-sm ${
                           item.stock > 0 ? 'bg-green-500/10 text-green-400 border-green-500/20' : 'bg-red-500/10 text-red-400 border-red-500/20'
                         }`}>
                           {item.stock > 0 ? `${item.stock} in stock` : 'Out of Stock'}
                         </div>
                       </div>
 
-                      <div className="p-3 flex flex-col flex-1">
-                        <div className="text-[10px] text-slate-500 uppercase tracking-widest font-bold mb-1">
+                      <div className="p-2 sm:p-3 flex flex-col flex-1 min-w-0">
+                        <div className="text-[9px] sm:text-[10px] text-slate-500 uppercase tracking-widest font-bold mb-1 truncate">
                           {categories.find(c => c.id === item.categoryId)?.name || 'General'}
                         </div>
                         <h3 
                           onClick={() => navigate(`/items/${item.id}`)}
-                          className="font-bold text-sm text-white group-hover:text-amber-400 transition-colors leading-tight mb-2 flex-1 cursor-pointer"
+                          className="font-bold text-xs sm:text-sm text-white group-hover:text-amber-400 transition-colors leading-tight mb-2 flex-1 cursor-pointer line-clamp-2"
                         >
                           {item.name}
                         </h3>
 
-                        <div className="flex items-end justify-between mt-2 pt-2 border-t border-white/5">
-                          <div onClick={() => navigate(`/items/${item.id}`)} className="cursor-pointer">
-                            <span className="text-base font-black text-white">₹{item.price?.toFixed(2)}</span>
-                            <span className="text-[10px] text-slate-500 block">/day</span>
+                        <div className="flex items-end justify-between mt-2 pt-2 border-t border-white/5 gap-1">
+                          <div onClick={() => navigate(`/items/${item.id}`)} className="cursor-pointer min-w-0">
+                            <span className="text-sm sm:text-base font-black text-white">₹{item.price?.toFixed(2)}</span>
+                            <span className="text-[9px] sm:text-[10px] text-slate-500 block">/day</span>
                           </div>
 
                           <button
@@ -402,14 +408,14 @@ const CatalogPage = () => {
                               e.stopPropagation();
                               navigate(`/items/${item.id}`);
                             }}
-                            className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
+                            className={`w-7 h-7 sm:w-8 sm:h-8 shrink-0 rounded-full flex items-center justify-center transition-colors cursor-pointer ${
                               item.stock > 0
                                 ? 'bg-amber-500 text-black hover:bg-amber-400 hover:shadow-md hover:shadow-amber-500/20'
                                 : 'bg-slate-800 text-slate-500 border border-slate-700/50 cursor-not-allowed'
                             }`}
                             aria-label="View Details"
                           >
-                            <ShoppingCart className="w-4 h-4" />
+                            <ShoppingCart className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                           </button>
                         </div>
                       </div>
