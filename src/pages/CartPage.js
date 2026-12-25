@@ -1,27 +1,66 @@
 import React from 'react';
 import { useCart } from '../context/CartContext';
 import { Link, useNavigate } from 'react-router-dom';
-import { Minus, Plus, Trash2, Calendar, ShoppingBag, ArrowRight, Sparkles, MessageCircle, FileText } from 'lucide-react';
+import {
+  Minus,
+  Plus,
+  Trash2,
+  Calendar,
+  Clock,
+  MapPin,
+  ShoppingBag,
+  ArrowRight,
+  ArrowLeft,
+  Pencil,
+  FileText,
+  Receipt
+} from 'lucide-react';
 import { SEO } from '../components/SEO';
+
+// Parse "2 Days" -> 2
+const parseDays = (pkgLabel) => {
+  if (!pkgLabel) return 1;
+  const match = String(pkgLabel).match(/(\d+)\s*day/i);
+  return match ? Math.max(1, parseInt(match[1], 10)) : 1;
+};
+
+// Parse "Time: 18:30 | Location: Grand Palace | Notes: ..."
+const parseBookingDetails = (notes) => {
+  if (!notes) return { time: null, location: null, extraNotes: null, raw: null };
+  const timeMatch = notes.match(/Time:\s*([^|]+)/i);
+  const locMatch = notes.match(/Location:\s*([^|]+)/i);
+  const notesMatch = notes.match(/Notes:\s*(.+)/i);
+  if (timeMatch || locMatch || notesMatch) {
+    return {
+      time: timeMatch ? timeMatch[1].trim() : null,
+      location: locMatch ? locMatch[1].trim() : null,
+      extraNotes: notesMatch ? notesMatch[1].trim() : null,
+      raw: null
+    };
+  }
+  return { time: null, location: null, extraNotes: null, raw: notes };
+};
 
 const CartPage = () => {
   const { cart, updateQuantity, removeFromCart, clearCart } = useCart();
   const navigate = useNavigate();
 
-  const subtotal = cart.reduce((total, ci) => total + ((ci.price ?? ci.item.price) * ci.quantity), 0);
-  const tax = 0; // Excluded
+  const subtotal = cart.reduce((total, ci) => {
+    const days = parseDays(ci.selectedPackage);
+    return total + ((ci.price ?? ci.item.price) * ci.quantity * days);
+  }, 0);
   const total = subtotal;
 
   if (cart.length === 0) {
     return (
-      <div className="dark flex-1 flex flex-col bg-gradient-to-b from-[#090b16] via-[#0d1430] to-[#05060b] text-white pt-28 sm:pt-36 lg:pt-40 pb-12 px-4 sm:px-6 lg:px-8">
+      <div className="dark flex-1 flex flex-col bg-gradient-to-b from-[#090b16] via-[#0d1430] to-[#05060b] text-white pt-20 sm:pt-36 lg:pt-40 pb-12 px-4 sm:px-6 lg:px-8 overflow-x-hidden">
         <SEO title="My Booking Cart" description="Your event booking cart is currently empty." />
-        <div className="max-w-7xl mx-auto py-20 text-center animate-in fade-in duration-500">
-          <div className="glass-panel p-12 rounded-2xl inline-block max-w-lg w-full border border-white/10 bg-gradient-to-br from-[#0d122b]/60 to-[#05060b]/90 shadow-2xl">
+        <div className="w-full max-w-7xl mx-auto py-20 text-center animate-in fade-in duration-500">
+          <div className="glass-panel p-10 sm:p-12 rounded-2xl inline-block max-w-lg w-full border border-white/10 bg-gradient-to-br from-[#0d122b]/60 to-[#05060b]/90 shadow-2xl">
             <ShoppingBag className="w-16 h-16 text-amber-500 mx-auto mb-6 animate-bounce" />
             <h2 className="text-2xl font-bold mb-2 text-white">My booking cart is empty</h2>
             <p className="text-slate-400 mb-8 text-sm leading-relaxed">
-              Configure dates, quantities, and packages on rental items in the catalog to add them to your cart.
+              Select an item and enter your event date, time, and location to add it to your booking cart.
             </p>
             <Link
               to="/catalog"
@@ -40,12 +79,14 @@ const CartPage = () => {
 
     cart.forEach((ci, idx) => {
       const formattedDate = ci.eventDate ? new Date(ci.eventDate).toLocaleDateString() : 'Not selected';
+      const days = parseDays(ci.selectedPackage);
+      const unitPrice = ci.price ?? ci.item.price;
       message += `*${idx + 1}. ${ci.item.name}*\n` +
-        `- *Package:* ${ci.selectedPackage || 'Basic'}\n` +
         `- *Event Date:* ${formattedDate}\n` +
+        `- *Duration:* ${days} Day${days > 1 ? 's' : ''}\n` +
         `- *Quantity:* ${ci.quantity}\n` +
-        `- *Notes:* ${ci.notes || 'None'}\n` +
-        `- *Price:* ₹${(ci.price * ci.quantity).toLocaleString()}\n\n`;
+        (ci.notes ? `- *Details:* ${ci.notes}\n` : '') +
+        `- *Price:* ₹${(unitPrice * ci.quantity * days).toLocaleString()}\n\n`;
     });
 
     message += `*Estimated Subtotal:* ₹${subtotal.toLocaleString()}\n` +
@@ -56,17 +97,24 @@ const CartPage = () => {
   };
 
   return (
-    <div className="dark flex-1 flex flex-col bg-gradient-to-b from-[#090b16] via-[#0d1430] to-[#05060b] text-white pt-28 sm:pt-36 lg:pt-40 pb-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto">
+    <div className="dark flex-1 flex flex-col bg-gradient-to-b from-[#090b16] via-[#0d1430] to-[#05060b] text-white pt-20 sm:pt-36 lg:pt-40 pb-12 px-4 sm:px-6 lg:px-8 overflow-x-hidden">
+      <div className="w-full max-w-7xl mx-auto">
         <SEO title="My Booking Cart" description="Review items in your event booking cart before checkout." />
 
-        <div className="flex items-center justify-between mb-8 pb-4 border-b border-white/10">
+        {/* Header with Back & Clear buttons */}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-8 pb-4 border-b border-white/10">
           <div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-white flex items-center gap-3">
+            <button
+              onClick={() => navigate(-1)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-400 hover:text-amber-400 transition-colors mb-2 cursor-pointer"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" /> Back
+            </button>
+            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white flex items-center gap-3">
               <span className="h-8 w-1 bg-amber-400 rounded-full"></span>
               My Booking Cart
             </h1>
-            <p className="text-xs text-slate-400 mt-1">Review your selected event rental items and services</p>
+            <p className="text-xs text-slate-400 mt-1">Review your rental slip before confirming</p>
           </div>
 
           <button
@@ -78,80 +126,121 @@ const CartPage = () => {
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-          {/* Left Column: Cart Items List */}
-          <div className="lg:col-span-8 space-y-4">
-            {cart.map((cartItem) => {
+          {/* Left Column: Printout / Receipt-style Rental Summary Cards */}
+          <div className="lg:col-span-8 space-y-5">
+            {cart.map((cartItem, index) => {
               const { id: cartItemId, item, quantity, eventDate, selectedPackage, notes, price: itemPrice } = cartItem;
               const displayPrice = itemPrice ?? item.price;
-              const lineTotal = displayPrice * quantity;
+              const daysCount = parseDays(selectedPackage);
+              const lineTotal = displayPrice * quantity * daysCount;
+              const parsed = parseBookingDetails(notes);
 
               return (
                 <div
                   key={cartItemId}
-                  className="group glass-panel p-5 rounded-2xl flex flex-col sm:flex-row items-center gap-5 border border-white/5 bg-gradient-to-br from-[#0d122b]/40 to-[#05060b]/95 hover:border-amber-500/20 transition-all duration-300 hover:shadow-xl"
+                  style={{ animationDelay: `${index * 60}ms` }}
+                  className="group relative rounded-2xl border border-white/10 bg-gradient-to-br from-[#0e142e]/90 via-[#090d1f]/95 to-[#05060b] shadow-2xl overflow-hidden transition-all duration-300 hover:border-amber-400/30 animate-in fade-in slide-in-from-bottom-3 duration-300"
                 >
-                  {/* Item Image */}
-                  <div className="w-24 h-24 sm:w-28 sm:h-28 bg-[#090b16] rounded-xl overflow-hidden flex-shrink-0 relative border border-white/5">
-                    <img
-                      src={item.imageUrl || 'https://images.unsplash.com/photo-1508215885820-4585e5610d32?w=300&q=80'}
-                      alt={item.name}
-                      className="w-full h-full object-cover transition-transform duration-700 group-hover:scale-105"
-                    />
+                  {/* Top Printout Strip */}
+                  <div className="flex items-center justify-between px-4 sm:px-6 py-2.5 bg-white/[0.03] border-b border-dashed border-white/10 text-[11px] text-slate-400">
+                    <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-400">
+                      <Receipt className="w-3.5 h-3.5" /> Rental Summary #{index + 1}
+                    </span>
+                    <button
+                      onClick={() => navigate(`/items/${item.id}`)}
+                      className="inline-flex items-center gap-1 font-semibold text-slate-300 hover:text-amber-400 transition-colors cursor-pointer"
+                    >
+                      <Pencil className="w-3 h-3" /> Edit Details
+                    </button>
                   </div>
 
-                  {/* Details Wrapper */}
-                  <div className="flex-1 flex flex-col justify-between w-full h-full space-y-3">
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-                      <div>
-                        <h3 className="font-extrabold text-lg text-white group-hover:text-amber-400 transition-colors leading-tight">
-                          {item.name}
-                        </h3>
-
-                        {/* Package Option Badge */}
-                        {selectedPackage && (
-                          <div className="mt-1 flex items-center gap-1.5">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/20">
-                              <Sparkles className="w-3 h-3 mr-0.5 text-amber-400" />
-                              {selectedPackage.split('—')[0].trim()} Package
-                            </span>
-                          </div>
-                        )}
+                  <div className="p-4 sm:p-6 space-y-5">
+                    {/* Item Header */}
+                    <div className="flex items-center gap-4">
+                      <div
+                        onClick={() => navigate(`/items/${item.id}`)}
+                        className="w-20 h-20 sm:w-24 sm:h-24 bg-[#090b16] rounded-xl overflow-hidden shrink-0 border border-white/10 cursor-pointer"
+                      >
+                        <img
+                          src={item.imageUrl || 'https://images.unsplash.com/photo-1508215885820-4585e5610d32?w=300&q=80'}
+                          alt={item.name}
+                          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
                       </div>
 
-                      {/* Unit Price */}
-                      <div className="text-right sm:text-right text-slate-300">
-                        <span className="text-sm font-semibold">₹{displayPrice.toLocaleString()}</span>
-                        <span className="text-[10px] text-slate-500 block"> / day</span>
+                      <div className="flex-1 min-w-0">
+                        <h3
+                          onClick={() => navigate(`/items/${item.id}`)}
+                          className="font-extrabold text-base sm:text-lg text-white group-hover:text-amber-400 transition-colors leading-snug cursor-pointer truncate"
+                        >
+                          {item.name}
+                        </h3>
+                        <p className="text-xs sm:text-sm text-slate-400 mt-1">
+                          Rate: <strong className="text-white">₹{displayPrice.toLocaleString()}</strong> / day
+                        </p>
+                        <span className="mt-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/20">
+                          {daysCount} {daysCount === 1 ? 'Day' : 'Days'} Rental
+                        </span>
                       </div>
                     </div>
 
-                    {/* Event Date & Special Notes */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs bg-white/2 p-3 rounded-xl border border-white/5">
-                      <div className="flex items-center gap-2 text-slate-300">
-                        <Calendar className="w-4 h-4 text-amber-500 flex-shrink-0" />
-                        <span>
-                          Event Date: <strong className="text-white font-bold">{eventDate ? new Date(eventDate).toLocaleDateString() : 'Not specified'}</strong>
-                        </span>
+                    {/* Dashed Receipt Divider */}
+                    <div className="border-t border-dashed border-white/10" />
+
+                    {/* Printout Details Grid */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+                      <div className="flex items-center gap-3 bg-white/[0.03] px-3.5 py-2.5 rounded-xl border border-white/5">
+                        <Calendar className="w-4 h-4 text-amber-400 shrink-0" />
+                        <div className="min-w-0">
+                          <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Event Date</span>
+                          <span className="text-white font-bold">
+                            {eventDate ? new Date(eventDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'Not set'}
+                          </span>
+                        </div>
                       </div>
 
-                      {notes && (
-                        <div className="flex items-start gap-2 text-slate-300">
-                          <FileText className="w-4 h-4 text-blue-400 flex-shrink-0 mt-0.5" />
-                          <span className="italic line-clamp-2">
-                            Notes: "{notes}"
+                      <div className="flex items-center gap-3 bg-white/[0.03] px-3.5 py-2.5 rounded-xl border border-white/5">
+                        <Clock className="w-4 h-4 text-amber-400 shrink-0" />
+                        <div className="min-w-0">
+                          <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Event Time</span>
+                          <span className="text-white font-bold">
+                            {parsed.time || 'Not set'}
                           </span>
+                        </div>
+                      </div>
+
+                      {parsed.location && (
+                        <div className="flex items-center gap-3 bg-white/[0.03] px-3.5 py-2.5 rounded-xl border border-white/5 sm:col-span-2">
+                          <MapPin className="w-4 h-4 text-amber-400 shrink-0" />
+                          <div className="min-w-0">
+                            <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Event Location</span>
+                            <span className="text-white font-bold break-words">{parsed.location}</span>
+                          </div>
+                        </div>
+                      )}
+
+                      {(parsed.extraNotes || parsed.raw) && (
+                        <div className="flex items-start gap-3 bg-white/[0.03] px-3.5 py-2.5 rounded-xl border border-white/5 sm:col-span-2">
+                          <FileText className="w-4 h-4 text-blue-400 shrink-0 mt-0.5" />
+                          <div className="min-w-0">
+                            <span className="block text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Special Requirements</span>
+                            <span className="text-slate-200">{parsed.extraNotes || parsed.raw}</span>
+                          </div>
                         </div>
                       )}
                     </div>
 
-                    {/* Controls & Total */}
-                    <div className="pt-2 border-t border-white/5 flex items-center justify-between">
-                      {/* Quantity selectors */}
-                      <div className="flex items-center bg-slate-900/60 rounded-xl border border-white/10 px-1 py-1">
+                    {/* Dashed Receipt Divider */}
+                    <div className="border-t border-dashed border-white/10" />
+
+                    {/* Bottom Controls & Line Total */}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center bg-slate-900/70 rounded-xl border border-white/10 px-1 py-1">
                         <button
                           onClick={() => updateQuantity(cartItemId, quantity - 1)}
                           disabled={quantity <= 1}
                           className="p-2 text-slate-400 hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                          aria-label="Decrease quantity"
                         >
                           <Minus className="w-3.5 h-3.5" />
                         </button>
@@ -160,24 +249,27 @@ const CartPage = () => {
                           onClick={() => updateQuantity(cartItemId, quantity + 1)}
                           disabled={item.stock && item.stock <= quantity}
                           className="p-2 text-slate-400 hover:text-white transition-colors disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer"
+                          aria-label="Increase quantity"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
                       </div>
 
-                      {/* Line Total & Remove button */}
-                      <div className="flex items-center gap-4">
+                      <div className="flex items-center gap-3">
                         <div className="text-right">
-                          <span className="text-xs text-slate-500 uppercase tracking-widest block font-bold">Total</span>
-                          <span className="font-extrabold text-base text-white">₹{lineTotal.toLocaleString()}</span>
+                          <span className="text-[10px] text-slate-400 uppercase tracking-widest block font-bold">
+                            {quantity} &times; {daysCount}d Total
+                          </span>
+                          <span className="font-extrabold text-lg text-amber-400">₹{lineTotal.toLocaleString()}</span>
                         </div>
 
                         <button
                           onClick={() => removeFromCart(cartItemId)}
                           className="p-2.5 text-red-400/70 hover:text-red-400 hover:bg-red-500/10 rounded-xl transition-all cursor-pointer"
                           title="Remove Item"
+                          aria-label="Remove Item"
                         >
-                          <Trash2 className="w-4.5 h-4.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
@@ -212,13 +304,6 @@ const CartPage = () => {
                   className="w-full py-3.5 px-4 border border-transparent text-sm font-bold rounded-full text-black bg-amber-400 hover:bg-amber-300 transition-all hover:shadow-lg hover:shadow-amber-500/15 flex items-center justify-center gap-2 active:scale-95 cursor-pointer"
                 >
                   Proceed to Checkout <ArrowRight className="w-4 h-4" />
-                </button>
-
-                <button
-                  onClick={handleWhatsAppInquiryAll}
-                  className="w-full py-3.5 px-4 rounded-full text-sm font-bold border-2 border-white/20 text-white hover:bg-white/10 hover:border-white/40 transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer"
-                >
-                  <MessageCircle className="w-4 h-4 text-emerald-400" /> Inquire all on WhatsApp
                 </button>
               </div>
 

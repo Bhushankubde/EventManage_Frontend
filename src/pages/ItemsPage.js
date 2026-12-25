@@ -236,10 +236,10 @@ export default function ItemsPage() {
   };
 
   return (
-    <div className="flex-1 flex flex-col bg-gradient-to-b from-[#090b16] via-[#0d1430] to-[#05060b] text-white pt-28 sm:pt-36 lg:pt-40 pb-12 px-4 sm:px-6 lg:px-8">
+    <div className="flex-1 flex flex-col bg-gradient-to-b from-[#090b16] via-[#0d1430] to-[#05060b] text-white pt-20 sm:pt-36 lg:pt-40 pb-12 px-4 sm:px-6 lg:px-8 overflow-x-hidden">
       <SEO title={categoryName} description={categoryDesc} />
 
-      <div className="max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
+      <div className="w-full max-w-7xl mx-auto space-y-8 animate-in fade-in duration-500">
         
         {/* Navigation Breadcrumb & Title Header */}
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between border-b border-white/10 pb-6">
@@ -270,22 +270,29 @@ export default function ItemsPage() {
           </div>
         </div>
 
-        {/* Mobile Filter Toggle Button */}
-        <div className="lg:hidden flex items-center justify-between mb-4 bg-[#0d122b]/40 border border-white/5 p-4 rounded-2xl">
+        {/* Filter Toggle Button (closed by default on all screens) */}
+        <div className="flex items-center justify-between mb-4 bg-[#0d122b]/40 border border-white/5 px-4 py-3 rounded-2xl">
           <button
             onClick={() => setIsFilterOpen(!isFilterOpen)}
-            className="flex items-center gap-2 text-xs font-bold text-white bg-amber-500 text-black px-4 py-2.5 rounded-xl cursor-pointer"
+            className="flex items-center gap-2 text-xs font-bold bg-amber-500 hover:bg-amber-400 text-black px-4 py-2.5 rounded-xl transition-colors cursor-pointer"
           >
-            <SlidersHorizontal className="w-4 h-4" /> {isFilterOpen ? 'Hide Filters' : 'Show Filters'}
+            <SlidersHorizontal className="w-4 h-4" />
+            <span>{isFilterOpen ? 'Hide Filters' : 'Show Filters'}</span>
+            {(searchTerm || minPrice || maxPrice || showOnlyAvailable || sortBy !== 'newest') && (
+              <span className="ml-1 px-1.5 py-0.5 text-[10px] rounded-full bg-black text-amber-400 font-extrabold">
+                Active
+              </span>
+            )}
           </button>
-          <span className="text-xs text-slate-400 font-medium">{filteredItems.length} items</span>
+          <span className="text-xs sm:text-sm text-slate-400 font-medium">{filteredItems.length} items</span>
         </div>
 
         {/* Toolbar & Filters Layout */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8">
           
           {/* Filters Sidebar */}
-          <aside className={`space-y-6 ${isFilterOpen ? 'block' : 'hidden lg:block'}`}>
+          {isFilterOpen && (
+          <aside className="space-y-6 animate-in fade-in slide-in-from-top-2 duration-200">
             <div className="glass-panel p-6 rounded-2xl border border-white/10 bg-[#0d122b]/40 backdrop-blur-md">
               <div className="flex items-center justify-between mb-6 pb-2 border-b border-white/5">
                 <h3 className="font-extrabold text-lg flex items-center gap-2">
@@ -402,9 +409,10 @@ export default function ItemsPage() {
               </button>
             </div>
           </aside>
+          )}
 
           {/* Main Grid & Pagination */}
-          <main className="lg:col-span-3 space-y-8">
+          <main className={`${isFilterOpen ? 'lg:col-span-3' : 'lg:col-span-4'} space-y-8`}>
             
             {/* Catalog list header */}
             <div className="flex justify-between items-center bg-white/2 px-4 py-2 border border-white/5 rounded-xl text-sm">
@@ -465,7 +473,7 @@ export default function ItemsPage() {
               </div>
             ) : (
               // Complete card listings (Aesthetic category card style matching homepage cards)
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+              <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-6">
                 {paginatedItems.map(item => {
                   const rating = getMockRating(item.id);
                   const isOutOfStock = !item.available || item.stock <= 0;
@@ -473,18 +481,17 @@ export default function ItemsPage() {
                   return (
                     <div 
                       key={item.id} 
-                      className="group flex flex-col p-5 rounded-2xl bg-gradient-to-br from-[#0d122b]/50 to-[#05060b]/90 border border-white/5 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-amber-400/30 hover:shadow-2xl"
+                      className="min-w-0 overflow-hidden group flex flex-col p-3 sm:p-5 rounded-2xl bg-gradient-to-br from-[#0d122b]/50 to-[#05060b]/90 border border-white/5 backdrop-blur-sm transition-all duration-300 hover:-translate-y-1.5 hover:border-amber-400/30 hover:shadow-2xl"
                     >
                       {/* Image header */}
                       <div 
                         onClick={() => navigate(`/items/${item.id}`)}
-                        className="aspect-[3/2] w-full bg-slate-900 rounded-xl overflow-hidden relative border border-white/5 mb-4 cursor-pointer"
+                        className="h-28 sm:h-44 w-full bg-slate-900 rounded-xl overflow-hidden relative border border-white/5 mb-3 sm:mb-4 cursor-pointer"
                       >
                         <SafeLazyImage 
                           src={item.imageUrl}
                           fallbackSrc="https://images.unsplash.com/photo-1508215885820-4585e5610d32?w=500&q=80"
                           alt={item.name} 
-                          effect="blur"
                           className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-700 ease-in-out"
                         />
                         {/* Stock label */}

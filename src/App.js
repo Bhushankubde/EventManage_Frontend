@@ -4,6 +4,7 @@ import { LoadingSpinner } from './components/LoadingSpinner';
 import { Navbar } from './components/Navbar';
 import { AdminRouteGuard, UserRouteGuard } from './components/ProtectedRoute';
 import { Footer } from './components/Footer';
+import { MobileBottomNav } from './components/MobileBottomNav';
 
 // Lazy load pages for performance optimization
 const HomePage = lazy(() => import('./pages/HomePage'));
@@ -36,7 +37,7 @@ const Layout = ({ children }) => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col font-sans text-gray-900">
+    <div className="min-h-screen bg-gray-50 flex flex-col font-sans text-gray-900 pb-16 md:pb-0">
       <Navbar />
 
       <main className="flex-1 flex flex-col relative z-0">
@@ -46,6 +47,7 @@ const Layout = ({ children }) => {
       </main>
 
       <Footer />
+      <MobileBottomNav />
     </div>
   );
 };
@@ -71,8 +73,19 @@ export default function App() {
             console.log("Global WebSocket received inventory update:", data);
             window.dispatchEvent(new CustomEvent('inventory-update', { detail: data }));
           } else if (data.type !== 'HANDSHAKE' && data.message) {
-            console.log("Global WebSocket received notification:", data);
-            window.dispatchEvent(new CustomEvent('new-notification', { detail: data }));
+            const isAdminRoute = window.location.pathname.startsWith('/admin') || window.location.pathname.startsWith('/offline-sales');
+            if (isAdminRoute) {
+              if (data.targetRole === 'ADMIN' || !data.recipientEmail) {
+                window.dispatchEvent(new CustomEvent('new-notification', { detail: data }));
+              }
+            } else {
+              try {
+                const storedUser = JSON.parse(localStorage.getItem('eventdeco_user') || 'null');
+                if (storedUser?.email && data.recipientEmail && data.recipientEmail.toLowerCase() === storedUser.email.toLowerCase()) {
+                  window.dispatchEvent(new CustomEvent('new-notification', { detail: data }));
+                }
+              } catch (e) {}
+            }
           }
         } catch (err) {
           console.error("Failed to parse WebSocket message", err);

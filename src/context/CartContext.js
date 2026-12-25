@@ -24,15 +24,36 @@ export function CartProvider({ children }) {
   const fetchedRef = useRef(false);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      if (!fetchedRef.current) {
-        fetchedRef.current = true;
-        fetchCart();
+    const syncCartOnAuth = async () => {
+      if (isAuthenticated) {
+        if (!fetchedRef.current) {
+          fetchedRef.current = true;
+          const pendingRaw = localStorage.getItem('eventdeco_pending_cart_item');
+          if (pendingRaw) {
+            localStorage.removeItem('eventdeco_pending_cart_item');
+            try {
+              const pending = JSON.parse(pendingRaw);
+              await api.addToCart({
+                itemId: pending.itemId,
+                quantity: pending.quantity,
+                eventDate: pending.eventDate,
+                selectedPackage: pending.selectedPackage,
+                notes: pending.notes,
+              });
+              toast.success(`${pending.itemName || 'Item'} added to booking cart!`);
+            } catch (err) {
+              toast.error(err.message || 'Failed to add pending item to cart');
+            }
+          }
+          await fetchCart();
+        }
+      } else {
+        fetchedRef.current = false;
+        setCart([]);
       }
-    } else {
-      fetchedRef.current = false;
-      setCart([]);
-    }
+    };
+
+    syncCartOnAuth();
   }, [isAuthenticated]);
 
   // Listen to WebSocket inventory updates dynamically to sync cart item stocks
@@ -57,9 +78,20 @@ export function CartProvider({ children }) {
 
   const addToCart = async (item, quantity = 1, eventDate = null, selectedPackage = null, notes = null) => {
     if (!isAuthenticated) {
-      toast.error('Please log in to add items to your booking cart.');
-      navigate('/login');
-      return;
+      localStorage.setItem(
+        'eventdeco_pending_cart_item',
+        JSON.stringify({
+          itemId: item.id,
+          itemName: item.name,
+          quantity,
+          eventDate,
+          selectedPackage,
+          notes,
+        })
+      );
+      toast.info('Please log in to continue. Your item details are saved!');
+      navigate('/login', { state: { from: { pathname: '/cart' } } });
+      return false;
     }
 
     try {
@@ -73,8 +105,10 @@ export function CartProvider({ children }) {
       await api.addToCart(requestData);
       toast.success(`${item.name} added to booking cart!`);
       await fetchCart();
+      return true;
     } catch (error) {
       toast.error(error.message || 'Failed to add item to cart');
+      return false;
     }
   };
 

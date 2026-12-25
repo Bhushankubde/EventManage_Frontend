@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, Calendar, ShoppingBag, MessageCircle, AlertTriangle, ShieldCheck, CheckCircle2, Truck, Plus, Minus, Layers, Clock, Sparkles } from 'lucide-react';
+import { ArrowLeft, ShoppingBag, AlertTriangle, ShieldCheck, CheckCircle2, Truck, Plus, Minus, Clock, Sparkles, MapPin } from 'lucide-react';
 import { api } from '../services/api';
 import { useCart } from '../context/CartContext';
 import { SafeLazyImage } from '../components/SafeImage';
@@ -17,11 +17,13 @@ export default function ItemDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
-  // Form State
-  const [selectedPackage, setSelectedPackage] = useState('basic');
+  // Form State (rental details)
   const [eventDate, setEventDate] = useState('');
+  const [eventTime, setEventTime] = useState('');
+  const [days, setDays] = useState(1);
   const [quantity, setQuantity] = useState(1);
-  const [notes, setNotes] = useState('');
+  const [eventLocation, setEventLocation] = useState('');
+  const [specialRequirements, setSpecialRequirements] = useState('');
 
   // Get today's date in YYYY-MM-DD format for min date attribute
   const todayStr = new Date().toISOString().split('T')[0];
@@ -82,37 +84,33 @@ export default function ItemDetailPage() {
   };
 
   const basePrice = item?.price || 0;
+  const totalPrice = basePrice * quantity * days;
 
-  // Package multiplier offset helpers
-  const packages = [
-    { id: 'basic', label: `Basic — ₹${basePrice.toLocaleString()}`, priceMultiplier: 1.0, description: 'Standard setup + basic lighting' },
-    { id: 'standard', label: `Standard — ₹${(basePrice * 1.35).toFixed(0).toLocaleString()}`, priceMultiplier: 1.35, description: 'Enhanced floral canopy + ambient LED setup' },
-    { id: 'premium', label: `Deluxe Premium — ₹${(basePrice * 1.75).toFixed(0).toLocaleString()}`, priceMultiplier: 1.75, description: 'Full grand stage + custom backdrop + teardown service' },
-  ];
-
-  const currentPkg = packages.find(p => p.id === selectedPackage) || packages[0];
-  const unitPrice = basePrice * currentPkg.priceMultiplier;
-  const totalPrice = unitPrice * quantity;
-
-  const handleAddToCart = () => {
-    if (!item) return;
-    addToCart(item, quantity, eventDate, currentPkg.label, notes);
+  const validateFields = () => {
+    if (!eventDate) {
+      toast.error('Please select an Event Date.');
+      return false;
+    }
+    if (!eventTime) {
+      toast.error('Please select an Event Time.');
+      return false;
+    }
+    if (!eventLocation.trim()) {
+      toast.error('Please enter the Event Location.');
+      return false;
+    }
+    return true;
   };
 
-  const handleWhatsAppEnquiry = () => {
-    if (!item) return;
-
-    const formattedDate = eventDate ? new Date(eventDate).toLocaleDateString() : 'Not selected';
-    const message = `Hello EventDeco! I am interested in inquiring about *${item.name}*.\n\n` +
-      `- *Package:* ${currentPkg.label}\n` +
-      `- *Event Date:* ${formattedDate}\n` +
-      `- *Quantity:* ${quantity}\n` +
-      `- *Estimated Total:* ₹${totalPrice.toLocaleString()}\n` +
-      (notes ? `- *Notes:* ${notes}\n` : '') +
-      `\nCould you please confirm availability?`;
-
-    const encodedMessage = encodeURIComponent(message);
-    window.open(`https://wa.me/?text=${encodedMessage}`, '_blank');
+  const handleAddToCart = async () => {
+    if (!item || !validateFields()) return;
+    const durationLabel = `${days} Day${days > 1 ? 's' : ''}`;
+    const reqPart = specialRequirements.trim() ? ` | Notes: ${specialRequirements.trim()}` : '';
+    const bookingDetails = `Time: ${eventTime} | Location: ${eventLocation.trim()}${reqPart}`;
+    const added = await addToCart(item, quantity, eventDate, durationLabel, bookingDetails);
+    if (added) {
+      navigate('/cart');
+    }
   };
 
   if (loading) {
@@ -142,8 +140,8 @@ export default function ItemDetailPage() {
   }
 
   return (
-    <div className="dark flex-1 flex flex-col bg-gradient-to-b from-[#090b16] via-[#0d1430] to-[#05060b] text-white pt-28 sm:pt-36 lg:pt-40 pb-12 px-4 sm:px-6 lg:px-8">
-      <div className="max-w-7xl mx-auto">
+    <div className="dark flex-1 flex flex-col bg-gradient-to-b from-[#090b16] via-[#0d1430] to-[#05060b] text-white pt-20 sm:pt-36 lg:pt-40 pb-12 px-4 sm:px-6 lg:px-8 overflow-x-hidden">
+      <div className="w-full max-w-7xl mx-auto">
         <SEO title={item.name} description={item.description || 'Event decor rental item.'} />
 
         {/* Top Breadcrumb Header */}
@@ -224,59 +222,80 @@ export default function ItemDetailPage() {
               <span className="text-xs text-slate-500">/ day</span>
             </div>
 
-            {/* Configuration Form */}
-            <div className="space-y-5">
-              {/* Package Selection */}
-              <div>
-                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                  Package Option
-                </label>
-                <select
-                  value={selectedPackage}
-                  onChange={(e) => setSelectedPackage(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-900/60 border border-white/10 text-white rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all cursor-pointer"
-                >
-                  {packages.map(pkg => (
-                    <option key={pkg.id} value={pkg.id} className="bg-[#0f1224] text-white">
-                      {pkg.label}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-slate-500 mt-1.5 font-medium">
-                  {currentPkg.description}
-                </p>
+            {/* Minimal Rental Form */}
+            <div className="space-y-4">
+              {/* Event Date & Time */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Event Date <span className="text-amber-400">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    min={todayStr}
+                    required
+                    value={eventDate}
+                    onChange={(e) => setEventDate(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-slate-900/60 border border-white/10 text-white rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all cursor-pointer"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Event Time <span className="text-amber-400">*</span>
+                  </label>
+                  <input
+                    type="time"
+                    required
+                    value={eventTime}
+                    onChange={(e) => setEventTime(e.target.value)}
+                    className="w-full px-3.5 py-2.5 bg-slate-900/60 border border-white/10 text-white rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all cursor-pointer"
+                  />
+                </div>
               </div>
 
-              {/* Event Date & Quantity Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Event Date */}
+              {/* Duration (Days) & Quantity */}
+              <div className="grid grid-cols-2 gap-3.5">
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-                    Event Date
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                    Days <span className="text-amber-400">*</span>
                   </label>
-                  <div className="relative">
-                    <input
-                      type="date"
-                      min={todayStr}
-                      value={eventDate}
-                      onChange={(e) => setEventDate(e.target.value)}
-                      className="w-full px-4 py-2.5 bg-slate-900/60 border border-white/10 text-white rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all cursor-pointer"
-                      placeholder="dd-mm-yyyy"
-                    />
+                  <div className="flex items-center bg-slate-900/60 border border-white/10 rounded-xl px-1.5 py-1">
+                    <button
+                      type="button"
+                      onClick={() => setDays(prev => Math.max(1, prev - 1))}
+                      disabled={days <= 1}
+                      className="p-2 text-slate-400 hover:text-white transition-colors disabled:opacity-30 cursor-pointer"
+                      aria-label="Decrease days"
+                    >
+                      <Minus className="w-4 h-4" />
+                    </button>
+                    <span className="flex-1 text-center font-extrabold text-sm text-white">
+                      {days} {days === 1 ? 'Day' : 'Days'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDays(prev => Math.min(30, prev + 1))}
+                      disabled={days >= 30}
+                      className="p-2 text-slate-400 hover:text-white transition-colors disabled:opacity-30 cursor-pointer"
+                      aria-label="Increase days"
+                    >
+                      <Plus className="w-4 h-4" />
+                    </button>
                   </div>
                 </div>
 
-                {/* Quantity Selector */}
                 <div>
-                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
+                  <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
                     Quantity
                   </label>
-                  <div className="flex items-center bg-slate-900/60 border border-white/10 rounded-xl px-2 py-1">
+                  <div className="flex items-center bg-slate-900/60 border border-white/10 rounded-xl px-1.5 py-1">
                     <button
                       type="button"
                       onClick={() => setQuantity(prev => Math.max(1, prev - 1))}
                       disabled={quantity <= 1}
                       className="p-2 text-slate-400 hover:text-white transition-colors disabled:opacity-30 cursor-pointer"
+                      aria-label="Decrease quantity"
                     >
                       <Minus className="w-4 h-4" />
                     </button>
@@ -288,6 +307,7 @@ export default function ItemDetailPage() {
                       onClick={() => setQuantity(prev => (item.stock ? Math.min(item.stock, prev + 1) : prev + 1))}
                       disabled={item.stock ? quantity >= item.stock : false}
                       className="p-2 text-slate-400 hover:text-white transition-colors disabled:opacity-30 cursor-pointer"
+                      aria-label="Increase quantity"
                     >
                       <Plus className="w-4 h-4" />
                     </button>
@@ -295,73 +315,67 @@ export default function ItemDetailPage() {
                 </div>
               </div>
 
-              {/* Special Instructions (Optional) */}
+              {/* Event Location */}
               <div>
                 <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
-                  Special Event Requirements / Notes (Optional)
+                  Event Location <span className="text-amber-400">*</span>
                 </label>
-                <textarea
-                  rows="2"
-                  placeholder="Mention any custom stage dimensions, venue timings, or preferences..."
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-900/60 border border-white/10 text-white rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-amber-500 transition-all resize-none"
-                ></textarea>
+                <div className="relative">
+                  <MapPin className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+                  <input
+                    type="text"
+                    required
+                    placeholder="Enter venue name, area, or city..."
+                    value={eventLocation}
+                    onChange={(e) => setEventLocation(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2.5 bg-slate-900/60 border border-white/10 text-white placeholder-slate-500 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all"
+                  />
+                </div>
+              </div>
+
+              {/* Special Requirements (Optional) */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">
+                  Special Requirements <span className="text-slate-500 font-normal normal-case">(Optional)</span>
+                </label>
+                <input
+                  type="text"
+                  placeholder="Any setup timing, color theme, or special request..."
+                  value={specialRequirements}
+                  onChange={(e) => setSpecialRequirements(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-slate-900/60 border border-white/10 text-white placeholder-slate-500 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all"
+                />
               </div>
 
               {/* Dynamic Calculated Total */}
               <div className="glass-panel p-4 rounded-xl border border-amber-500/20 bg-amber-500/5 flex items-center justify-between">
                 <span className="text-xs font-bold text-slate-400 uppercase tracking-wider">
-                  Total Rental Estimate
+                  Total Estimate
                 </span>
                 <div className="text-right">
                   <span className="text-2xl font-black text-amber-400">
                     ₹{totalPrice.toLocaleString()}
                   </span>
-                  <span className="text-[10px] text-slate-500 block">
-                    ({quantity} unit{quantity > 1 ? 's' : ''} &bull; {currentPkg.id.toUpperCase()})
+                  <span className="text-[10px] text-slate-400 block">
+                    {quantity} unit{quantity > 1 ? 's' : ''} &times; {days} day{days > 1 ? 's' : ''}
                   </span>
                 </div>
               </div>
 
-              {/* Action Buttons matching Screenshot Pill Buttons */}
-              {eventDate && quantity >= 1 ? (
-                <>
-                  <div className="flex flex-col sm:flex-row gap-3 pt-2 animate-in fade-in duration-300">
-                    {/* Primary: Add to Booking Cart */}
-                    <button
-                      onClick={handleAddToCart}
-                      disabled={item.available === false || item.stock <= 0}
-                      className={`flex-1 py-3.5 px-6 rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer ${
-                        item.available === false || item.stock <= 0
-                          ? 'bg-slate-800 text-slate-500 border border-slate-700/50 cursor-not-allowed'
-                          : 'bg-amber-500 text-black hover:bg-amber-400 hover:shadow-lg hover:shadow-amber-500/20 active:scale-95'
-                      }`}
-                    >
-                      <ShoppingBag className="w-4 h-4" /> Add to Booking Cart
-                    </button>
-
-                    {/* Secondary: Enquire on WhatsApp */}
-                    <button
-                      onClick={handleWhatsAppEnquiry}
-                      className="flex-1 py-3.5 px-6 rounded-full font-bold text-sm border-2 border-white/20 text-white hover:bg-white/10 hover:border-white/40 transition-all flex items-center justify-center gap-2 active:scale-95 cursor-pointer"
-                    >
-                      <MessageCircle className="w-4 h-4 text-emerald-400" /> Enquire on WhatsApp
-                    </button>
-                  </div>
-
-                  {/* Subtext matching Screenshot */}
-                  <p className="text-[11px] text-slate-500 text-center sm:text-left leading-normal pt-1 animate-in fade-in duration-300">
-                    Both options are visible here — you don't need to build a full cart to send a quick WhatsApp enquiry.
-                  </p>
-                </>
-              ) : (
-                <div className="p-5 bg-slate-900/40 border border-dashed border-white/10 rounded-2xl text-center text-xs text-slate-500 space-y-1 shadow-inner animate-in fade-in duration-300">
-                  <Calendar className="w-5 h-5 text-amber-500 mx-auto mb-1 opacity-70" />
-                  <p className="font-bold text-white">Awaiting Configuration</p>
-                  <p>Please select an <span className="text-amber-500 font-medium">Event Date</span> to unlock the booking options.</p>
-                </div>
-              )}
+              {/* Action Button */}
+              <div className="pt-1">
+                <button
+                  onClick={handleAddToCart}
+                  disabled={item.available === false || item.stock <= 0}
+                  className={`w-full py-3.5 px-6 rounded-full font-bold text-sm flex items-center justify-center gap-2 transition-all shadow-md cursor-pointer ${
+                    item.available === false || item.stock <= 0
+                      ? 'bg-slate-800 text-slate-500 border border-slate-700/50 cursor-not-allowed'
+                      : 'bg-amber-500 text-black hover:bg-amber-400 hover:shadow-lg hover:shadow-amber-500/20 active:scale-95'
+                  }`}
+                >
+                  <ShoppingBag className="w-4 h-4" /> Add to Booking Cart
+                </button>
+              </div>
             </div>
           </div>
 
