@@ -10,10 +10,12 @@ import {
   AlertCircle,
   CheckCircle2,
   XCircle,
-  Download
+  Download,
+  Trash2
 } from 'lucide-react';
 import { SEO } from '../components/SEO';
 import { LoadingSpinner } from '../components/LoadingSpinner';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { toast } from 'sonner';
 
 const getTrackingSteps = (status) => {
@@ -124,6 +126,8 @@ const BookingsPage = () => {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [removeTarget, setRemoveTarget] = useState(null);
+  const [removing, setRemoving] = useState(false);
   const { user } = useAuth();
 
   useEffect(() => {
@@ -134,11 +138,29 @@ const BookingsPage = () => {
     try {
       setLoading(true);
       const data = await api.getBookings();
-      setBookings(Array.isArray(data) ? data : []);
+      const sorted = (Array.isArray(data) ? data : []).sort(
+        (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+      );
+      setBookings(sorted);
     } catch (err) {
       setError(err.message || 'Failed to load bookings');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const confirmRemoveHistory = async () => {
+    if (!removeTarget) return;
+    setRemoving(true);
+    try {
+      await api.hideBookingFromHistory(removeTarget.id);
+      setBookings((prev) => prev.filter((b) => b.id !== removeTarget.id));
+      toast.success('Removed from your booking history.');
+      setRemoveTarget(null);
+    } catch (err) {
+      toast.error(err.message || 'Failed to remove booking from history.');
+    } finally {
+      setRemoving(false);
     }
   };
 
@@ -183,9 +205,30 @@ const BookingsPage = () => {
 </head>
 <body>
   <div class="header">
-    <div>
-      <div class="brand">EventDeco Inc.</div>
-      <div style="font-size:12px;color:#64748b;">Event Decor &amp; Rental Services</div>
+    <div style="display:flex;align-items:center;gap:12px;">
+      <svg viewBox="0 0 80 80" fill="none" xmlns="http://www.w3.org/2000/svg" width="52" height="52" style="flex-shrink:0;">
+        <defs>
+          <linearGradient id="invGold" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#f59e0b" />
+            <stop offset="50%" stop-color="#d97706" />
+            <stop offset="100%" stop-color="#92400e" />
+          </linearGradient>
+        </defs>
+        <path d="M24 25L21 15L31 20L40 11L49 20L59 15L56 25H24Z" fill="url(#invGold)" />
+        <rect x="24" y="26.5" width="32" height="2.5" rx="1.25" fill="url(#invGold)" />
+        <circle cx="40" cy="9.5" r="1.8" fill="#d97706" />
+        <circle cx="20.5" cy="13.5" r="1.5" fill="#d97706" />
+        <circle cx="59.5" cy="13.5" r="1.5" fill="#d97706" />
+        <path d="M16 33L17.2 35.8L20 37L17.2 38.2L16 41L14.8 38.2L12 37L14.8 35.8L16 33Z" fill="#d97706" />
+        <path d="M64 33L65.2 35.8L68 37L65.2 38.2L64 41L62.8 38.2L60 37L62.8 35.8L64 33Z" fill="#d97706" />
+        <text x="40" y="56" text-anchor="middle" fill="url(#invGold)" font-family="Georgia, 'Times New Roman', serif" font-weight="700" font-size="26" letter-spacing="-1.5">SME</text>
+        <path d="M18 59C25 65 34 67 40 67C46 67 55 65 62 59C54 62 46 63 40 63C34 63 26 62 18 59Z" fill="url(#invGold)" opacity="0.9" />
+        <path d="M27 66C32 69.5 37 70.5 40 72C43 70.5 48 69.5 53 66C48 67.5 44 68 40 68C36 68 32 67.5 27 66Z" fill="url(#invGold)" opacity="0.75" />
+      </svg>
+      <div>
+        <div class="brand" style="font-family:Georgia,'Times New Roman',serif;letter-spacing:0.5px;text-transform:uppercase;color:#92400e;">Shree Mangalam Event</div>
+        <div style="font-size:11px;color:#64748b;letter-spacing:1.2px;text-transform:uppercase;margin-top:2px;">Making Every Celebration Special</div>
+      </div>
     </div>
     <div class="meta">
       <div><strong>Booking ID:</strong> ${bookingCode}</div>
@@ -218,7 +261,7 @@ const BookingsPage = () => {
   <div class="total">Total Estimate: ₹${Number(booking.totalAmount || 0).toLocaleString()}</div>
 
   <div class="footer">
-    Thank you for choosing EventDeco Inc. For support, call +1 (212) 555-0199 or email support@eventdeco.com.
+    Thank you for choosing Shree Mangalam Event. For support, call +1 (212) 555-0199 or email support@eventdeco.com.
   </div>
 </body>
 </html>`;
@@ -447,6 +490,16 @@ const BookingsPage = () => {
                       >
                         <Download className="w-4 h-4" /> Download Invoice
                       </button>
+
+                      {['RETURN_COMPLETED', 'COMPLETED', 'REJECTED', 'CANCELLED'].includes((booking.status || '').toUpperCase()) && (
+                        <button
+                          type="button"
+                          onClick={() => setRemoveTarget(booking)}
+                          className="w-full py-2 px-4 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 font-semibold text-xs flex items-center justify-center gap-1.5 transition-all cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Remove from History
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -455,6 +508,16 @@ const BookingsPage = () => {
           </div>
         )}
       </div>
+
+      <ConfirmDialog
+        isOpen={!!removeTarget}
+        title="Remove from History?"
+        message={`Remove Booking #${removeTarget?.bookingNumber || removeTarget?.id?.substring(0, 8)} from your history? The shop owner will still keep this record for reference.`}
+        confirmLabel="Yes, Remove"
+        loading={removing}
+        onConfirm={confirmRemoveHistory}
+        onCancel={() => setRemoveTarget(null)}
+      />
     </div>
   );
 };
