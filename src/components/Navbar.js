@@ -6,6 +6,7 @@ import { useCart } from '../context/CartContext';
 import { ProfileDropdown } from './ProfileDropdown';
 import { toast } from 'sonner';
 import { api } from '../services/api';
+import { BrandLogo } from './BrandLogo';
 
 export const Navbar = () => {
   const { isAuthenticated, user } = useAuth();
@@ -89,24 +90,21 @@ export const Navbar = () => {
       <div className="max-w-7xl mx-auto flex items-center justify-between px-3 sm:px-6 lg:px-8 py-1.5 md:py-2 gap-2 sm:gap-4">
         {/* Logo */}
         <Link to={logoRedirectPath} className="flex-shrink-0 flex items-center">
-          <img src="/images/logo.png" alt="EventDeco Logo" className="h-10 sm:h-14 md:h-18 lg:h-22 w-auto object-contain transition-all duration-300 hover:scale-[1.03]" />
+          <BrandLogo size="md" />
         </Link>
 
         {/* Navigation Links (Desktop) */}
-        <div className="hidden md:flex items-center space-x-6">
-          <Link to="/catalog" className="text-white hover:text-amber-400 text-sm sm:text-base font-medium transition-colors">
-            Categories
-          </Link>
-          <Link to="/catalog" className="text-white hover:text-amber-400 text-sm sm:text-base font-medium transition-colors">
+        <nav className="hidden md:flex items-center justify-center space-x-8 flex-1 px-4">
+          <Link to="/catalog" className="text-slate-200 hover:text-amber-400 text-sm lg:text-base font-medium transition-colors whitespace-nowrap">
             Gallery
           </Link>
-          <Link to="/#about" className="text-white hover:text-amber-400 text-sm sm:text-base font-medium transition-colors">
+          <Link to="/#about" className="text-slate-200 hover:text-amber-400 text-sm lg:text-base font-medium transition-colors whitespace-nowrap">
             About
           </Link>
-          <Link to="/#contact" className="text-white hover:text-amber-400 text-sm sm:text-base font-medium transition-colors">
+          <Link to="/#contact" className="text-slate-200 hover:text-amber-400 text-sm lg:text-base font-medium transition-colors whitespace-nowrap">
             Contact
           </Link>
-        </div>
+        </nav>
 
         {/* Search Bar, Login & Cart */}
         <div className="flex items-center space-x-2 sm:space-x-4">
@@ -171,8 +169,21 @@ export const Navbar = () => {
                   <div className="p-4 border-b border-white/5 bg-white/2 flex justify-between items-center">
                     <h4 className="text-xs font-bold text-white uppercase tracking-wider">Alerts & Notifications</h4>
                     <button
-                      onClick={() => { setNotifications([]); setUnreadCount(0); setShowDropdown(false); }}
-                      className="text-[10px] text-slate-400 hover:text-white"
+                      onClick={async () => {
+                        try {
+                          await api.clearUserNotifications();
+                          const seenKey = `eventdeco_seen_notifications_${user?.email || 'guest'}`;
+                          localStorage.removeItem(seenKey);
+                          setNotifications([]);
+                          setUnreadCount(0);
+                          setHasNewNotif(false);
+                          setShowDropdown(false);
+                          toast.success('All notifications cleared');
+                        } catch (err) {
+                          toast.error(err.message || 'Failed to clear notifications');
+                        }
+                      }}
+                      className="text-[10px] text-slate-400 hover:text-amber-400 transition-colors cursor-pointer"
                     >
                       Clear All
                     </button>
@@ -235,32 +246,25 @@ export const Navbar = () => {
           </form>
 
           {/* Mobile Navigation Links */}
-          <div className="flex flex-col space-y-3">
+          <div className="flex flex-col space-y-1">
             <Link
               to="/catalog"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="text-white hover:text-amber-400 text-sm font-semibold transition-colors py-1.5 border-b border-white/5"
-            >
-              Categories
-            </Link>
-            <Link
-              to="/catalog"
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="text-white hover:text-amber-400 text-sm font-semibold transition-colors py-1.5 border-b border-white/5"
+              className="text-slate-200 hover:text-amber-400 text-sm font-semibold transition-colors py-2 border-b border-white/5"
             >
               Gallery
             </Link>
             <Link
               to="/#about"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="text-white hover:text-amber-400 text-sm font-semibold transition-colors py-1.5 border-b border-white/5"
+              className="text-slate-200 hover:text-amber-400 text-sm font-semibold transition-colors py-2 border-b border-white/5"
             >
               About
             </Link>
             <Link
               to="/#contact"
               onClick={() => setIsMobileMenuOpen(false)}
-              className="text-white hover:text-amber-400 text-sm font-semibold transition-colors py-1.5"
+              className="text-slate-200 hover:text-amber-400 text-sm font-semibold transition-colors py-2"
             >
               Contact
             </Link>

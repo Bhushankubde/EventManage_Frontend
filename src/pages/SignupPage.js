@@ -29,7 +29,6 @@ const SignupPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setAlert(null);
 
     const payload = {
@@ -40,6 +39,21 @@ const SignupPage = () => {
       phone: formData.phone.trim(),
     };
 
+    if (payload.firstName.length < 2 || payload.lastName.length < 2) {
+      setAlert({ type: 'error', title: 'Invalid Name', message: 'Please enter a valid first and last name.' });
+      return;
+    }
+    const digitsOnly = payload.phone.replace(/\D/g, '');
+    if (digitsOnly.length < 10 || digitsOnly.length > 15) {
+      setAlert({ type: 'error', title: 'Invalid Phone', message: 'Please enter a valid 10-digit mobile number.' });
+      return;
+    }
+    if (payload.password.length < 6) {
+      setAlert({ type: 'error', title: 'Weak Password', message: 'Use at least 6 characters for your password.' });
+      return;
+    }
+
+    setLoading(true);
     const result = await register(payload);
 
     setLoading(false);

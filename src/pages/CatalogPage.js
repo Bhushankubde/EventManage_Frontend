@@ -202,18 +202,12 @@ const CatalogPage = () => {
                         : 'bg-[#0d122b]/40 border-white/5 text-slate-300 hover:border-amber-400/30 hover:shadow-md hover:-translate-y-0.5'
                         }`}
                     >
-                      {cat.imageUrl ? (
-                        <div className={`w-8 h-8 rounded-lg overflow-hidden flex-shrink-0 relative border ${isSelected ? 'border-amber-400' : 'border-white/5'}`}>
-                          <img src={cat.imageUrl} alt={cat.name} className="w-full h-full object-cover" />
-                        </div>
-                      ) : (
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all flex-shrink-0 ${isSelected
-                          ? 'bg-amber-400/20 text-amber-400 border border-amber-400/40'
-                          : 'bg-white/5 text-slate-400'
-                          }`}>
-                          <Icon className="w-4.5 h-4.5" />
-                        </div>
-                      )}
+                      <div className={`w-8 h-8 rounded-lg flex items-center justify-center transition-all flex-shrink-0 ${isSelected
+                        ? 'bg-amber-400/20 text-amber-400 border border-amber-400/40'
+                        : 'bg-white/5 text-slate-400'
+                        }`}>
+                        <Icon className="w-4.5 h-4.5" />
+                      </div>
                       <span className={`text-sm leading-tight ${isSelected ? 'text-white font-extrabold' : 'text-slate-300 font-bold'
                         }`}>
                         {cat.name}

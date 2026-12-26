@@ -46,6 +46,7 @@ export default function CheckoutPage() {
   const [loading, setLoading] = useState(false);
   const [createdBooking, setCreatedBooking] = useState(null);
   const [copied, setCopied] = useState(false);
+  const todayStr = new Date().toISOString().split('T')[0];
 
   const subtotal = cart.reduce((total, ci) => {
     const days = parseDays(ci.selectedPackage);
@@ -331,7 +332,13 @@ export default function CheckoutPage() {
                   </label>
                   <input
                     type="email"
-                    {...register('email', { required: 'Email address is required' })}
+                    {...register('email', {
+                      required: 'Email address is required',
+                      pattern: {
+                        value: /^[^\s@]+@[^\s@]+\.[^\s@]+$/,
+                        message: 'Please enter a valid email address'
+                      }
+                    })}
                     className="w-full p-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-colors text-sm"
                     placeholder="you@example.com"
                   />
@@ -364,7 +371,11 @@ export default function CheckoutPage() {
                   </label>
                   <input
                     type="date"
-                    {...register('eventDate', { required: 'Event Date is required' })}
+                    min={todayStr}
+                    {...register('eventDate', {
+                      required: 'Event Date is required',
+                      validate: (v) => v >= todayStr || 'Event date cannot be in the past'
+                    })}
                     className="w-full p-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-colors text-sm"
                   />
                   {errors.eventDate && <p className="text-red-400 text-xs mt-1">{errors.eventDate.message}</p>}
@@ -389,11 +400,15 @@ export default function CheckoutPage() {
                   Special Requirements <span className="text-slate-500 font-normal normal-case">(Optional)</span>
                 </label>
                 <textarea
-                  {...register('additionalNotes')}
+                  {...register('additionalNotes', {
+                    maxLength: { value: 1000, message: 'Notes must not exceed 1000 characters' }
+                  })}
                   rows="2"
+                  maxLength={1000}
                   className="w-full p-3 bg-white/5 border border-white/10 rounded-xl text-white focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition-colors text-sm resize-none"
                   placeholder="Any setup instructions or special requests..."
                 ></textarea>
+                {errors.additionalNotes && <p className="text-red-400 text-xs mt-1">{errors.additionalNotes.message}</p>}
               </div>
 
               {/* Submit Button */}

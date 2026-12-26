@@ -408,7 +408,7 @@ const OfflineSalesPage = () => {
   });
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-28 sm:pt-36 lg:pt-40 pb-12 bg-[#070914] text-white flex-1 flex flex-col">
+    <div className="w-full max-w-7xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-6 sm:pt-10 pb-12 bg-[#070914] text-white flex-1 flex flex-col overflow-x-hidden">
       <SEO title="Walk-in POS Cashier & Registry" description="Manage walk-in store cashier desk, customer registries, rental invoices, return restocking, and pending payments." />
       
       {error && (
@@ -485,17 +485,23 @@ const OfflineSalesPage = () => {
         <div className="space-y-6 animate-in fade-in duration-300">
           
           {/* Step Progress Bar */}
-          <div className="flex items-center justify-center max-w-xl mx-auto mb-8 bg-white/2 p-3 rounded-2xl border border-white/5">
-            <div className={`flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-xl ${cashierStep === 1 ? 'bg-amber-500 text-black' : 'text-slate-400'}`}>
-              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[10px]">1</span> Link Customer
+          <div className="flex items-center justify-between sm:justify-center max-w-xl mx-auto mb-6 sm:mb-8 bg-white/[0.03] p-2 sm:p-3 rounded-2xl border border-white/10 gap-1 sm:gap-2 overflow-x-auto scrollbar-hide">
+            <div className={`flex items-center gap-1.5 text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl whitespace-nowrap shrink-0 ${cashierStep === 1 ? 'bg-amber-500 text-black' : 'text-slate-400'}`}>
+              <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full border border-current flex items-center justify-center text-[10px]">1</span>
+              <span className="sm:hidden">Customer</span>
+              <span className="hidden sm:inline">Link Customer</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-600 mx-2" />
-            <div className={`flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-xl ${cashierStep === 2 ? 'bg-amber-500 text-black' : 'text-slate-400'}`}>
-              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[10px]">2</span> Add Rentals
+            <ChevronRight className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+            <div className={`flex items-center gap-1.5 text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl whitespace-nowrap shrink-0 ${cashierStep === 2 ? 'bg-amber-500 text-black' : 'text-slate-400'}`}>
+              <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full border border-current flex items-center justify-center text-[10px]">2</span>
+              <span className="sm:hidden">Rentals</span>
+              <span className="hidden sm:inline">Add Rentals</span>
             </div>
-            <ChevronRight className="w-4 h-4 text-slate-600 mx-2" />
-            <div className={`flex items-center gap-2 text-xs font-bold px-3 py-1.5 rounded-xl ${cashierStep === 3 ? 'bg-amber-500 text-black' : 'text-slate-400'}`}>
-              <span className="w-5 h-5 rounded-full border border-current flex items-center justify-center text-[10px]">3</span> Complete Invoice
+            <ChevronRight className="w-3.5 h-3.5 text-slate-600 shrink-0" />
+            <div className={`flex items-center gap-1.5 text-[11px] sm:text-xs font-bold px-2.5 sm:px-3 py-1.5 rounded-xl whitespace-nowrap shrink-0 ${cashierStep === 3 ? 'bg-amber-500 text-black' : 'text-slate-400'}`}>
+              <span className="w-4 h-4 sm:w-5 sm:h-5 rounded-full border border-current flex items-center justify-center text-[10px]">3</span>
+              <span className="sm:hidden">Invoice</span>
+              <span className="hidden sm:inline">Complete Invoice</span>
             </div>
           </div>
 
@@ -576,7 +582,7 @@ const OfflineSalesPage = () => {
                 </div>
 
                 <form onSubmit={handleRegisterCustomer} className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
                     <div>
                       <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">Customer Full Name *</label>
                       <input
@@ -652,7 +658,7 @@ const OfflineSalesPage = () => {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               
               {/* Linked Customer Overview Bar */}
-              <div className="col-span-12 bg-white/2 border border-white/5 p-4 rounded-2xl flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+              <div className="lg:col-span-12 bg-white/2 border border-white/5 p-4 rounded-2xl flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
                 <div className="flex items-center gap-3">
                   <div className="w-10 h-10 bg-amber-500/10 border border-amber-500/20 text-amber-500 rounded-xl flex items-center justify-center font-bold">
                     {foundCustomer.firstName[0]}{foundCustomer.lastName[0] || ''}
@@ -717,17 +723,17 @@ const OfflineSalesPage = () => {
                   {/* Quantity */}
                   <div>
                     <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">Rental Quantity</label>
-                    <div className="flex gap-2">
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         type="number"
                         min="1"
                         value={currentQuantity}
                         onChange={(e) => setCurrentQuantity(Math.max(1, parseInt(e.target.value) || 1))}
-                        className="flex-1 px-3 py-2 bg-[#070914] border border-white/10 rounded-xl text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none"
+                        className="flex-1 px-3 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none"
                       />
                       <button
                         onClick={handleAddToCart}
-                        className="bg-amber-500 hover:bg-amber-400 text-black font-bold px-4 py-2 rounded-xl text-xs"
+                        className="bg-amber-500 hover:bg-amber-400 text-black font-bold px-4 py-2.5 rounded-xl text-xs whitespace-nowrap"
                       >
                         Add to Cart
                       </button>
@@ -737,7 +743,7 @@ const OfflineSalesPage = () => {
                   <hr className="border-white/5 my-4" />
 
                   {/* Date Picker */}
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">Rental Start Date</label>
                       <input
@@ -774,7 +780,7 @@ const OfflineSalesPage = () => {
                   </div>
 
                   {/* Security Deposit & Notes */}
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1">Security Deposit (₹)</label>
                       <input
@@ -799,7 +805,7 @@ const OfflineSalesPage = () => {
               </div>
 
               {/* Cart Summary */}
-              <div className="lg:col-span-7 bg-[#0f1224] border border-white/5 p-6 rounded-2xl shadow-xl space-y-6 flex flex-col justify-between min-h-[460px]">
+              <div className="lg:col-span-7 bg-[#0f1224] border border-white/5 p-4 sm:p-6 rounded-2xl shadow-xl space-y-6 flex flex-col justify-between lg:min-h-[460px] min-w-0">
                 <div>
                   <div className="flex justify-between items-center mb-4">
                     <h3 className="text-md font-bold">Checkout Cart Items</h3>
@@ -870,7 +876,7 @@ const OfflineSalesPage = () => {
                     </div>
                   </div>
 
-                  <div className="flex gap-3">
+                  <div className="flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3">
                     <button
                       onClick={() => setCashierStep(1)}
                       className="flex-1 py-3 border border-white/10 hover:bg-white/5 rounded-xl text-xs font-semibold text-slate-300 flex items-center justify-center gap-1.5"
@@ -908,18 +914,18 @@ const OfflineSalesPage = () => {
               </div>
 
               {/* Summary Stats */}
-              <div className="grid grid-cols-3 gap-4 bg-[#070914] p-4 rounded-xl text-center text-xs">
+              <div className="grid grid-cols-3 gap-2 sm:gap-4 bg-[#070914] p-3 sm:p-4 rounded-xl text-center text-xs">
                 <div>
-                  <p className="text-[10px] text-slate-400 uppercase tracking-wider mb-1">Total Billing</p>
-                  <p className="text-lg font-bold text-white">₹{combinedTotal}</p>
+                  <p className="text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-wider mb-1">Total Billing</p>
+                  <p className="text-sm sm:text-lg font-bold text-white">₹{combinedTotal}</p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-slate-400 uppercase tracking-wider mb-1">Rental Days</p>
-                  <p className="text-lg font-bold text-white">{rentalDays} Days</p>
+                  <p className="text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-wider mb-1">Rental Days</p>
+                  <p className="text-sm sm:text-lg font-bold text-white">{rentalDays} Days</p>
                 </div>
                 <div>
-                  <p className="text-[10px] text-slate-400 uppercase tracking-wider mb-1">Security Deposit</p>
-                  <p className="text-lg font-bold text-white">₹{depositAmount}</p>
+                  <p className="text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-wider mb-1">Deposit</p>
+                  <p className="text-sm sm:text-lg font-bold text-white">₹{depositAmount}</p>
                 </div>
               </div>
 
@@ -927,7 +933,7 @@ const OfflineSalesPage = () => {
                 {/* Method */}
                 <div>
                   <label className="block text-[10px] font-semibold text-slate-400 uppercase mb-1.5">Payment Method</label>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3">
                     <button
                       type="button"
                       onClick={() => setPaymentMethod('Cash')}
@@ -973,7 +979,7 @@ const OfflineSalesPage = () => {
                   />
                   
                   {/* Quick Payment Selection */}
-                  <div className="flex gap-2 mt-2">
+                  <div className="flex flex-wrap gap-2 mt-2">
                     <button
                       type="button"
                       onClick={() => setPaidAmount(combinedTotal)}
@@ -1418,20 +1424,20 @@ const OfflineSalesPage = () => {
                 {/* Profile Stats & History */}
                 <div className="lg:col-span-8 space-y-6">
                   {/* Statistics Panel */}
-                  <div className="grid grid-cols-3 gap-4 bg-[#0f1224] border border-white/5 p-4 rounded-2xl shadow-md text-center text-xs">
+                  <div className="grid grid-cols-3 gap-2 sm:gap-4 bg-[#0f1224] border border-white/5 p-3 sm:p-4 rounded-2xl shadow-md text-center text-xs">
                     <div>
-                      <p className="text-[10px] text-slate-400 uppercase tracking-wider mb-1">Total Rentals</p>
-                      <p className="text-lg font-bold text-white">{selectedProfileHistory.length}</p>
+                      <p className="text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-wider mb-1">Rentals</p>
+                      <p className="text-sm sm:text-lg font-bold text-white">{selectedProfileHistory.length}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-slate-400 uppercase tracking-wider mb-1">Total Spend</p>
-                      <p className="text-lg font-bold text-emerald-400">
+                      <p className="text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-wider mb-1">Spend</p>
+                      <p className="text-sm sm:text-lg font-bold text-emerald-400">
                         ₹{selectedProfileHistory.reduce((sum, h) => sum + (h.paidAmount || 0), 0)}
                       </p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-slate-400 uppercase tracking-wider mb-1">Pending Amount</p>
-                      <p className="text-lg font-bold text-red-400">
+                      <p className="text-[9px] sm:text-[10px] text-slate-400 uppercase tracking-wider mb-1">Pending</p>
+                      <p className="text-sm sm:text-lg font-bold text-red-400">
                         ₹{selectedProfileHistory.reduce((sum, h) => sum + (h.pendingAmount || 0), 0)}
                       </p>
                     </div>
@@ -1625,17 +1631,17 @@ const OfflineSalesPage = () => {
             </div>
 
             {/* PRINT AREA CONTAINER */}
-            <div id="invoice-print-area" className="p-8 space-y-6 overflow-y-auto max-h-[70vh] bg-white text-black font-sans">
+            <div id="invoice-print-area" className="p-4 sm:p-8 space-y-5 sm:space-y-6 overflow-y-auto max-h-[70vh] bg-white text-black font-sans">
               
               {/* Receipt Header */}
-              <div className="text-center border-b border-dashed border-slate-300 pb-6">
-                <h2 className="text-xl font-serif font-black tracking-widest text-slate-950 uppercase">EVENTDECO RENTALS</h2>
-                <p className="text-[10px] text-slate-500 uppercase tracking-widest mt-1">Premium Party Furnishing & Equipment Rentals</p>
-                <p className="text-[10px] text-slate-400 mt-1">Bussiness Desk POS CASHIER</p>
+              <div className="text-center border-b border-dashed border-slate-300 pb-5">
+                <h2 className="text-lg sm:text-xl font-serif font-black tracking-widest text-slate-950 uppercase">SHREE MANGALAM EVENT</h2>
+                <p className="text-[10px] text-slate-500 uppercase tracking-widest mt-1">Making Every Celebration Special</p>
+                <p className="text-[10px] text-slate-400 mt-1">Walk-in POS Receipt</p>
               </div>
 
               {/* Invoice Meta */}
-              <div className="grid grid-cols-2 gap-4 text-xs border-b border-dashed border-slate-200 pb-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 text-xs border-b border-dashed border-slate-200 pb-4">
                 <div>
                   <p className="text-slate-400 font-semibold uppercase text-[9px]">Invoice Details</p>
                   <p className="font-bold text-slate-800">Invoice No: #{generatedSale.id?.substring(0, 6).toUpperCase()}</p>
@@ -1721,7 +1727,7 @@ const OfflineSalesPage = () => {
                 <p>
                   <strong>Terms & Conditions:</strong> All rented equipment must be returned in the original, undamaged state by the return date. Late returns or damages are subject to security deposit forfeiture or supplementary charges.
                 </p>
-                <div className="grid grid-cols-2 gap-12 pt-8">
+                <div className="grid grid-cols-2 gap-6 sm:gap-12 pt-8">
                   <div className="border-t border-slate-300 pt-1 text-center">
                     <p className="font-bold text-slate-600">Customer Signature</p>
                   </div>
@@ -1729,13 +1735,13 @@ const OfflineSalesPage = () => {
                     <p className="font-bold text-slate-600">Store Manager Sign</p>
                   </div>
                 </div>
-                <p className="pt-4 font-bold text-slate-500">Thank you for business with EVENTDECO RENTALS!</p>
+                <p className="pt-4 font-bold text-slate-500">Thank you for choosing SHREE MANGALAM EVENT!</p>
               </div>
 
             </div>
 
             {/* Modal Actions */}
-            <div className="p-4 bg-slate-50 border-t border-slate-200 flex gap-3 no-print">
+            <div className="p-3.5 sm:p-4 bg-slate-50 border-t border-slate-200 flex flex-col-reverse sm:flex-row gap-2.5 sm:gap-3 no-print">
               <button
                 onClick={() => {
                   setShowInvoiceModal(false);

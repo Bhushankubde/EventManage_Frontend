@@ -155,8 +155,13 @@ export function AuthProvider({ children }) {
     }
   };
 
-  const logout = () => {
+  const logout = async () => {
     const isAdminFlow = location.pathname.startsWith('/admin') || location.pathname.startsWith('/offline-sales');
+    try {
+      await api.logout();
+    } catch (e) {
+      // Proceed with local cleanup even if token already expired
+    }
     if (isAdminFlow) {
       localStorage.removeItem('eventdeco_admin_token');
       localStorage.removeItem('eventdeco_admin_refresh_token');

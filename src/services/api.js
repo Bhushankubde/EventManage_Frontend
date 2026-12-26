@@ -34,6 +34,9 @@ async function refreshToken() {
   
   const newToken = data.accessToken || data.token;
   localStorage.setItem(tKey, newToken);
+  if (data.refreshToken) {
+    localStorage.setItem(rtKey, data.refreshToken);
+  }
   return newToken;
 }
 
@@ -145,6 +148,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+
+  logout: () =>
+    authFetch('/auth/logout', {
+      method: 'POST',
+    }),
     
   // Categories
   getCategories: () =>
@@ -155,6 +163,27 @@ export const api = {
     authFetch(`/categories/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteCategory: (id) =>
     authFetch(`/categories/${id}`, { method: 'DELETE' }),
+  uploadCategoryImage: (categoryId, formData) => {
+    const token = getAuthToken();
+    return fetch(`${API_BASE_URL}/uploads/categories/${categoryId}`, {
+      method: 'POST',
+      headers: {
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+      body: formData,
+    }).then(async (response) => {
+      if (!response.ok) {
+        let errorMsg = 'Failed to upload category image';
+        try {
+          const error = await response.json();
+          errorMsg = error.message || errorMsg;
+        } catch (e) {}
+        throw new Error(errorMsg);
+      }
+      const json = await response.json();
+      return json.data !== undefined ? json.data : json;
+    });
+  },
     
   // Items
   getItems: (params) => {
@@ -172,6 +201,27 @@ export const api = {
     authFetch(`/items/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   deleteItem: (id) =>
     authFetch(`/items/${id}`, { method: 'DELETE' }),
+  uploadItemImage: (itemId, formData) => {
+    const token = getAuthToken();
+    return fetch(`${API_BASE_URL}/uploads/items/${itemId}`, {
+      method: 'POST',
+      headers: {
+        ...(token && { Authorization: `Bearer ${token}` }),
+      },
+      body: formData,
+    }).then(async (response) => {
+      if (!response.ok) {
+        let errorMsg = 'Failed to upload item image';
+        try {
+          const error = await response.json();
+          errorMsg = error.message || errorMsg;
+        } catch (e) {}
+        throw new Error(errorMsg);
+      }
+      const json = await response.json();
+      return json.data !== undefined ? json.data : json;
+    });
+  },
   
   // Bookings
   getBookings: () =>
@@ -186,6 +236,17 @@ export const api = {
   updateBookingStatus: (id, status) =>
     authFetch(`/bookings/${id}/status?status=${status}`, {
       method: 'PUT',
+    }),
+
+  updateBookingPayment: (id, data) =>
+    authFetch(`/bookings/${id}/payment`, {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+
+  hideBookingFromHistory: (id) =>
+    authFetch(`/bookings/${id}/history`, {
+      method: 'DELETE',
     }),
     
   // Orders
@@ -305,6 +366,11 @@ export const api = {
   getUserNotifications: () =>
     authFetch('/users/notifications'),
 
+  clearUserNotifications: () =>
+    authFetch('/users/notifications/clear', {
+      method: 'DELETE',
+    }),
+
   createNotification: (data) =>
     authFetch('/admin/notifications', {
       method: 'POST',
@@ -314,6 +380,11 @@ export const api = {
   markNotificationsRead: () =>
     authFetch('/admin/notifications/mark-read', {
       method: 'POST',
+    }),
+
+  clearAdminNotifications: () =>
+    authFetch('/admin/notifications/clear', {
+      method: 'DELETE',
     }),
 
   markNotificationRead: (id) =>

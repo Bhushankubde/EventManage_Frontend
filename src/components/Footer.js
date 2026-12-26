@@ -9,6 +9,7 @@ import {
   ChevronRight,
   X
 } from 'lucide-react';
+import { BrandLogo } from './BrandLogo';
 
 export const Footer = () => {
   const navigate = useNavigate();
@@ -58,12 +59,8 @@ export const Footer = () => {
 
           {/* Column 1: Brand details */}
           <div className="space-y-2.5 sm:col-span-2 lg:col-span-1">
-            <Link to="/" className="inline-block transition-transform hover:scale-105 duration-300" onClick={scrollToTop}>
-              <img
-                src="/images/logo.png"
-                alt="EventDeco Logo"
-                className="h-10 sm:h-12 w-auto object-contain brightness-110 drop-shadow-[0_0_15px_rgba(255,255,255,0.1)]"
-              />
+            <Link to="/" className="inline-block" onClick={scrollToTop}>
+              <BrandLogo size="lg" />
             </Link>
             <p className="text-xs sm:text-sm text-slate-400 leading-relaxed max-w-sm">
               Premium event decor, DJ setups, and event supplies rented with reliability.

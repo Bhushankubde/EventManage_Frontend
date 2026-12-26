@@ -5,6 +5,7 @@ import { Navbar } from './components/Navbar';
 import { AdminRouteGuard, UserRouteGuard } from './components/ProtectedRoute';
 import { Footer } from './components/Footer';
 import { MobileBottomNav } from './components/MobileBottomNav';
+import { useAuth } from './context/AuthContext';
 
 // Lazy load pages for performance optimization
 const HomePage = lazy(() => import('./pages/HomePage'));
@@ -53,27 +54,33 @@ const Layout = ({ children }) => {
 };
 
 export default function App() {
+  const location = useLocation();
+  const { isAuthenticated } = useAuth();
+  const isAdminRoute = location.pathname.startsWith('/admin') || location.pathname.startsWith('/offline-sales');
+
   useEffect(() => {
     let ws = null;
     let reconnectTimeout = null;
+    let isUnmounted = false;
 
     const connectWebSocket = () => {
-      const token = localStorage.getItem('eventdeco_user_token') || localStorage.getItem('eventdeco_admin_token') || '';
+      if (isUnmounted) return;
+      const token = isAdminRoute
+        ? localStorage.getItem('eventdeco_admin_token') || ''
+        : localStorage.getItem('eventdeco_user_token') || '';
       const socketUrl = `ws://localhost:8080/ws/notifications${token ? `?token=${token}` : ''}`;
       ws = new WebSocket(socketUrl);
 
       ws.onopen = () => {
-        console.log("Global inventory WebSocket connected");
+        console.log(`Global WebSocket connected (${isAdminRoute ? 'ADMIN' : 'USER'} scope)`);
       };
 
       ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
           if (data.type === 'INVENTORY_UPDATE') {
-            console.log("Global WebSocket received inventory update:", data);
             window.dispatchEvent(new CustomEvent('inventory-update', { detail: data }));
           } else if (data.type !== 'HANDSHAKE' && data.message) {
-            const isAdminRoute = window.location.pathname.startsWith('/admin') || window.location.pathname.startsWith('/offline-sales');
             if (isAdminRoute) {
               if (data.targetRole === 'ADMIN' || !data.recipientEmail) {
                 window.dispatchEvent(new CustomEvent('new-notification', { detail: data }));
@@ -92,9 +99,10 @@ export default function App() {
         }
       };
 
-      ws.onclose = (event) => {
-        console.log("Global inventory WebSocket closed. Reconnecting in 5s...", event.reason);
-        reconnectTimeout = setTimeout(connectWebSocket, 5000);
+      ws.onclose = () => {
+        if (!isUnmounted) {
+          reconnectTimeout = setTimeout(connectWebSocket, 5000);
+        }
       };
 
       ws.onerror = (err) => {
@@ -105,10 +113,11 @@ export default function App() {
     connectWebSocket();
 
     return () => {
+      isUnmounted = true;
       if (ws) ws.close();
       if (reconnectTimeout) clearTimeout(reconnectTimeout);
     };
-  }, []);
+  }, [isAdminRoute, isAuthenticated]);
 
   return (
     <Layout>

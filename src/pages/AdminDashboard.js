@@ -1,18 +1,96 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { SEO } from '../components/SEO';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { InventoryManager } from '../components/admin/InventoryManager';
 import { CategoryManager } from '../components/admin/CategoryManager';
+import { BrandLogo } from '../components/BrandLogo';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+import { SafeImage } from '../components/SafeImage';
 import {
-  Users, DollarSign, Package, TrendingUp, Calendar, Box, Tag,
-  LayoutDashboard, ShoppingBag, Bell, FileText, Settings, Shield,
-  Activity, Percent, Star, Menu, X, ChevronRight, Plus, Edit2,
-  Trash2, RefreshCw, Check, AlertTriangle, Eye, CreditCard, Info, Truck,
-  Phone, MessageCircle
+  Users,
+  DollarSign,
+  TrendingUp,
+  Calendar,
+  Box,
+  Tag,
+  LayoutDashboard,
+  ShoppingBag,
+  Bell,
+  Menu,
+  X,
+  RefreshCw,
+  AlertTriangle,
+  Eye,
+  Phone,
+  MessageCircle,
+  Search,
+  LogOut,
+  Trash2,
+  CheckCheck,
+  Clock,
+  CheckCircle2,
+  Wallet,
+  Save
 } from 'lucide-react';
 import { toast } from 'sonner';
+
+const STATUS_OPTIONS = [
+  { value: 'PENDING', label: 'Pending Confirmation' },
+  { value: 'CONFIRMED', label: 'Booking Confirmed' },
+  { value: 'DISPATCHED', label: 'Item Ready / Dispatched' },
+  { value: 'EVENT_COMPLETED', label: 'Event Completed' },
+  { value: 'RETURN_COMPLETED', label: 'Return Completed' },
+  { value: 'REJECTED', label: 'Rejected' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+];
+
+const TRACKING_STAGES = [
+  { value: 'PENDING', label: 'Pending' },
+  { value: 'CONFIRMED', label: 'Confirmed' },
+  { value: 'DISPATCHED', label: 'Dispatched' },
+  { value: 'EVENT_COMPLETED', label: 'Event Completed' },
+  { value: 'RETURN_COMPLETED', label: 'Return Completed' },
+];
+
+const getBookingBadge = (status) => {
+  const s = (status || 'PENDING').toUpperCase();
+  switch (s) {
+    case 'PENDING':
+      return { label: 'Pending', cls: 'bg-red-500/15 text-red-400 border-red-500/35' };
+    case 'APPROVED':
+    case 'CONFIRMED':
+      return { label: 'Confirmed', cls: 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' };
+    case 'DISPATCHED':
+      return { label: 'Dispatched', cls: 'bg-blue-500/15 text-blue-400 border-blue-500/30' };
+    case 'EVENT_COMPLETED':
+      return { label: 'Event Completed', cls: 'bg-purple-500/15 text-purple-400 border-purple-500/30' };
+    case 'RETURN_COMPLETED':
+    case 'COMPLETED':
+      return { label: 'Return Completed', cls: 'bg-teal-500/15 text-teal-300 border-teal-500/30' };
+    case 'REJECTED':
+      return { label: 'Rejected', cls: 'bg-rose-500/15 text-rose-400 border-rose-500/30' };
+    case 'CANCELLED':
+      return { label: 'Cancelled', cls: 'bg-slate-500/15 text-slate-400 border-slate-500/30' };
+    default:
+      return { label: s, cls: 'bg-slate-500/15 text-slate-400 border-slate-500/30' };
+  }
+};
+
+const getPaymentSummary = (booking) => {
+  const total = Number(booking.totalAmount || 0);
+  const paid = Number(booking.paidAmount || 0);
+  const due = Math.max(0, total - paid);
+  if (total > 0 && paid >= total) {
+    return { label: 'Fully Paid', cls: 'text-emerald-400', total, paid, due: 0 };
+  }
+  if (paid > 0) {
+    return { label: `Paid ₹${paid.toLocaleString()} · Due ₹${due.toLocaleString()}`, cls: 'text-amber-400', total, paid, due };
+  }
+  return { label: `Unpaid · Due ₹${due.toLocaleString()}`, cls: 'text-slate-400', total, paid: 0, due };
+};
 
 const AdminDashboard = () => {
   const { user, logout } = useAuth();
@@ -22,160 +100,145 @@ const AdminDashboard = () => {
   const [error, setError] = useState(null);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
-  // Tab State Collections
+  // Collections
   const [usersList, setUsersList] = useState([]);
-  const [ordersList, setOrdersList] = useState([]);
   const [bookingsList, setBookingsList] = useState([]);
-  const [vendorsList, setVendorsList] = useState([]);
-  const [couponsList, setCouponsList] = useState([]);
-  const [reviewsList, setReviewsList] = useState([]);
   const [notificationsList, setNotificationsList] = useState([]);
-  const [activityLogs, setActivityLogs] = useState([]);
-  const [systemSettings, setSystemSettings] = useState([]);
-  const [cmsList, setCmsList] = useState([]);
-  const [itemsList, setItemsList] = useState([]);
-  const [categoriesList, setCategoriesList] = useState([]);
-  const [offlineSalesList, setOfflineSalesList] = useState([]);
 
-  // Form Modals / Temp States
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalType, setModalType] = useState(''); // 'vendor', 'coupon', 'cms', 'setting'
-  const [editItem, setEditItem] = useState(null);
-  const [formData, setFormData] = useState({});
+  // Booking Filters
+  const [bookingSearch, setBookingSearch] = useState('');
+  const [bookingFilter, setBookingFilter] = useState('ALL');
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState(false);
 
+  // Payment Tracking State inside Modal
+  const [paymentPaidInput, setPaymentPaidInput] = useState('');
+  const [paymentNotesInput, setPaymentNotesInput] = useState('');
+  const [savingPayment, setSavingPayment] = useState(false);
+
+  const openBookingModal = (b) => {
+    setSelectedBooking(b);
+    setPaymentPaidInput(b.paidAmount ?? '');
+    setPaymentNotesInput(b.paymentNotes || '');
+    setIsBookingModalOpen(true);
+  };
+
+  const handleSavePayment = async () => {
+    if (!selectedBooking) return;
+    setSavingPayment(true);
+    try {
+      const paidVal = paymentPaidInput === '' ? 0 : parseFloat(paymentPaidInput);
+      const updated = await api.updateBookingPayment(selectedBooking.id, {
+        paidAmount: isNaN(paidVal) ? 0 : paidVal,
+        paymentNotes: paymentNotesInput.trim(),
+      });
+      toast.success('Payment details saved!');
+      setSelectedBooking((prev) => ({
+        ...prev,
+        paidAmount: updated?.paidAmount ?? paidVal,
+        paymentNotes: updated?.paymentNotes ?? paymentNotesInput.trim(),
+      }));
+      setBookingsList((prev) =>
+        prev.map((b) =>
+          b.id === selectedBooking.id
+            ? {
+                ...b,
+                paidAmount: updated?.paidAmount ?? paidVal,
+                paymentNotes: updated?.paymentNotes ?? paymentNotesInput.trim(),
+              }
+            : b
+        )
+      );
+    } catch (err) {
+      toast.error(err.message || 'Failed to save payment details.');
+    } finally {
+      setSavingPayment(false);
+    }
+  };
+
+  // Bell Dropdown
   const [showNotificationDropdown, setShowNotificationDropdown] = useState(false);
 
+  // Delete Customer Confirmation
+  const [deleteUserTarget, setDeleteUserTarget] = useState(null);
+  const [deletingUser, setDeletingUser] = useState(false);
+
   useEffect(() => {
-    fetchInitialData();
+    fetchTabData();
   }, [activeTab]);
 
+  // Initial notifications + listen to single global WebSocket event
   useEffect(() => {
     const loadNotifications = async () => {
       try {
         const notifs = await api.getNotifications();
-        setNotificationsList(notifs || []);
+        setNotificationsList(Array.isArray(notifs) ? notifs : []);
       } catch (err) {
-        console.error("Failed to load notifications", err);
+        console.error('Failed to load notifications', err);
       }
     };
     loadNotifications();
 
-    const token = localStorage.getItem('eventdeco_admin_token');
-    if (!token) return;
+    const handleAdminNotification = (e) => {
+      const data = e.detail;
+      if (!data?.message) return;
+      if (data.targetRole === 'USER' && data.recipientEmail) return;
 
-    const socketUrl = `ws://localhost:8080/ws/notifications?token=${token}`;
-    const ws = new WebSocket(socketUrl);
-
-    ws.onopen = () => {
-      console.log("Connected to notification WebSocket server");
+      setNotificationsList((prev) => {
+        if (data.id && prev.some((n) => n.id === data.id)) return prev;
+        return [data, ...prev];
+      });
+      toast.success(data.message, {
+        description: 'New Admin Alert',
+        duration: 5000,
+      });
     };
 
-    ws.onmessage = (event) => {
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === 'HANDSHAKE') {
-          console.log("Handshake acknowledged:", data.message);
-          return;
-        }
-        if (data.type === 'INVENTORY_UPDATE') {
-          console.log("Inventory update ignored in admin notification console:", data);
-          return;
-        }
-
-        setNotificationsList((prev) => [data, ...prev]);
-
-        toast.success(data.message, {
-          description: new Date(data.createdAt || new Date()).toLocaleTimeString(),
-          duration: 6000
-        });
-      } catch (err) {
-        console.error("Failed to parse WebSocket message", err);
-      }
-    };
-
-    ws.onclose = (event) => {
-      console.log("Notification WebSocket disconnected:", event.reason);
-    };
-
-    ws.onerror = (err) => {
-      console.error("WebSocket connection error:", err);
-    };
-
-    return () => {
-      ws.close();
-    };
+    window.addEventListener('new-notification', handleAdminNotification);
+    return () => window.removeEventListener('new-notification', handleAdminNotification);
   }, []);
 
-  const fetchInitialData = async () => {
+  const fetchTabData = async () => {
     try {
       setLoading(true);
       setError(null);
 
       if (activeTab === 'overview') {
-        const statsData = await api.getDashboardStats();
+        const [statsData, bookingsData] = await Promise.all([
+          api.getDashboardStats().catch(() => null),
+          api.getBookings().catch(() => []),
+        ]);
         setStats(statsData);
-      } else if (activeTab === 'users') {
-        const users = await api.getAdminUsers();
-        setUsersList(users || []);
-      } else if (activeTab === 'orders') {
-        const orders = await api.getOrders();
-        setOrdersList(orders || []);
+        setBookingsList(Array.isArray(bookingsData) ? bookingsData : []);
       } else if (activeTab === 'bookings') {
         const bookings = await api.getBookings();
-        setBookingsList(bookings || []);
-      } else if (activeTab === 'vendors') {
-        const vendors = await api.getVendors();
-        setVendorsList(vendors || []);
-      } else if (activeTab === 'coupons') {
-        const coupons = await api.getCoupons();
-        setCouponsList(coupons || []);
-      } else if (activeTab === 'reviews') {
-        const reviews = await api.getReviews();
-        setReviewsList(reviews || []);
+        setBookingsList(Array.isArray(bookings) ? bookings : []);
+      } else if (activeTab === 'users') {
+        const users = await api.getAdminUsers();
+        setUsersList(Array.isArray(users) ? users : []);
       } else if (activeTab === 'notifications') {
         const notifs = await api.getNotifications();
-        setNotificationsList(notifs || []);
-      } else if (activeTab === 'cms') {
-        const cms = await api.getCmsContent();
-        setCmsList(cms || []);
-      } else if (activeTab === 'audit') {
-        const logs = await api.getActivityLogs();
-        setActivityLogs(logs || []);
-      } else if (activeTab === 'settings') {
-        const settings = await api.getSystemSettings();
-        setSystemSettings(settings || []);
-      } else if (activeTab === 'reports') {
-        const [items, categories, orders, offlineSales] = await Promise.all([
-          api.getItems(),
-          api.getCategories(),
-          api.getOrders(),
-          api.getOfflineSales()
-        ]);
-        setItemsList(items || []);
-        setCategoriesList(categories || []);
-        setOrdersList(orders || []);
-        setOfflineSalesList(offlineSales || []);
+        setNotificationsList(Array.isArray(notifs) ? notifs : []);
       }
     } catch (err) {
       console.error(err);
-      setError(err.message || 'Failed to retrieve active tab details.');
+      setError(err.message || 'Failed to load data.');
     } finally {
       setLoading(false);
     }
   };
 
-  // ==========================================
-  // ACTION HANDLERS
-  // ==========================================
+  // Actions
   const handleBookingStatusChange = async (bookingId, status) => {
     try {
       await api.updateBookingStatus(bookingId, status);
-      toast.success(`Booking status updated to ${status}`);
-      // Refresh
-      const bookings = await api.getBookings();
-      setBookingsList(bookings || []);
+      toast.success(`Booking status updated to ${getBookingBadge(status).label}`);
+      setBookingsList((prev) =>
+        prev.map((b) => (b.id === bookingId ? { ...b, status } : b))
+      );
+      if (selectedBooking?.id === bookingId) {
+        setSelectedBooking((prev) => ({ ...prev, status }));
+      }
     } catch (err) {
       toast.error(err.message || 'Failed to update booking status.');
     }
@@ -186,44 +249,45 @@ const AdminDashboard = () => {
       await api.updateUserRole(userId, role);
       toast.success(`User role updated to ${role}`);
       const users = await api.getAdminUsers();
-      setUsersList(users || []);
+      setUsersList(Array.isArray(users) ? users : []);
     } catch (err) {
       toast.error(err.message || 'Failed to update user role.');
     }
   };
 
-  const handleUserDelete = async (userId) => {
-    if (!window.confirm('Are you sure you want to delete this user? This cannot be undone.')) return;
+  const confirmUserDelete = async () => {
+    if (!deleteUserTarget) return;
+    setDeletingUser(true);
     try {
-      await api.deleteUser(userId);
-      toast.success('User deleted successfully.');
-      const users = await api.getAdminUsers();
-      setUsersList(users || []);
+      await api.deleteUser(deleteUserTarget.id);
+      toast.success('Customer deleted.');
+      setUsersList((prev) => prev.filter((u) => u.id !== deleteUserTarget.id));
+      setDeleteUserTarget(null);
     } catch (err) {
       toast.error(err.message || 'Failed to delete user.');
+    } finally {
+      setDeletingUser(false);
     }
   };
 
-  const handleDeleteReview = async (reviewId) => {
-    if (!window.confirm('Are you sure you want to delete this review?')) return;
-    try {
-      await api.deleteReview(reviewId);
-      toast.success('Review deleted.');
-      const reviews = await api.getReviews();
-      setReviewsList(reviews || []);
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete review.');
-    }
-  };
-
-  const handleMarkNotificationsRead = async () => {
+  const handleMarkAllRead = async () => {
     try {
       await api.markNotificationsRead();
-      toast.success('All notifications marked as read.');
-      const notifs = await api.getNotifications();
-      setNotificationsList(notifs || []);
+      toast.success('All alerts marked as read.');
+      setNotificationsList((prev) => prev.map((n) => ({ ...n, readStatus: true })));
     } catch (err) {
-      toast.error(err.message || 'Failed to update notifications.');
+      toast.error(err.message || 'Failed to update alerts.');
+    }
+  };
+
+  const handleClearAllAlerts = async () => {
+    try {
+      await api.clearAdminNotifications();
+      setNotificationsList([]);
+      setShowNotificationDropdown(false);
+      toast.success('All alerts cleared permanently.');
+    } catch (err) {
+      toast.error(err.message || 'Failed to clear alerts.');
     }
   };
 
@@ -234,1339 +298,778 @@ const AdminDashboard = () => {
         prev.map((n) => (n.id === id ? { ...n, readStatus: true } : n))
       );
     } catch (err) {
-      toast.error(err.message || 'Failed to update notification.');
+      toast.error(err.message || 'Failed to update alert.');
     }
   };
 
-  const handleSaveModal = async (e) => {
-    e.preventDefault();
-    try {
-      if (modalType === 'vendor') {
-        if (editItem) {
-          await api.updateVendor(editItem.id, formData);
-          toast.success('Vendor updated successfully.');
-        } else {
-          await api.createVendor(formData);
-          toast.success('Vendor added successfully.');
+  // Filtered bookings
+  const filteredBookings = useMemo(() => {
+    return bookingsList.filter((b) => {
+      if (bookingFilter !== 'ALL') {
+        const s = (b.status || '').toUpperCase();
+        if (bookingFilter === 'CONFIRMED') {
+          if (s !== 'CONFIRMED' && s !== 'APPROVED') return false;
+        } else if (s !== bookingFilter) {
+          return false;
         }
-      } else if (modalType === 'coupon') {
-        if (editItem) {
-          await api.updateCoupon(editItem.id, formData);
-          toast.success('Coupon updated successfully.');
-        } else {
-          await api.createCoupon(formData);
-          toast.success('Coupon added successfully.');
-        }
-      } else if (modalType === 'cms') {
-        await api.saveCmsContent(formData);
-        toast.success('CMS content saved successfully.');
-      } else if (modalType === 'setting') {
-        await api.saveSystemSetting(formData);
-        toast.success('System setting saved successfully.');
       }
-      setIsModalOpen(false);
-      fetchInitialData();
-    } catch (err) {
-      toast.error(err.message || 'Failed to save entity.');
-    }
-  };
+      const q = bookingSearch.toLowerCase().trim();
+      if (!q) return true;
+      return (
+        (b.bookingNumber || '').toLowerCase().includes(q) ||
+        (b.fullName || '').toLowerCase().includes(q) ||
+        (b.whatsAppNumber || '').toLowerCase().includes(q) ||
+        (b.eventLocation || '').toLowerCase().includes(q)
+      );
+    });
+  }, [bookingsList, bookingFilter, bookingSearch]);
 
-  const openEditModal = (type, item = null) => {
-    setModalType(type);
-    setEditItem(item);
-    if (item) {
-      setFormData({ ...item });
-    } else {
-      if (type === 'vendor') {
-        setFormData({ name: '', serviceType: 'DJ', email: '', phone: '', rating: 5.0, active: true });
-      } else if (type === 'coupon') {
-        setFormData({ code: '', discountAmount: '', discountType: 'PERCENTAGE', expiryDate: '', active: true, usageLimit: 100 });
-      } else if (type === 'cms') {
-        setFormData({ contentKey: '', title: '', contentHtml: '', category: 'FAQ' });
-      } else if (type === 'setting') {
-        setFormData({ settingKey: '', settingValue: '', description: '' });
-      }
-    }
-    setIsModalOpen(true);
-  };
+  const unreadAlertsCount = notificationsList.filter((n) => !n.readStatus).length;
+  const pendingBookingsCount = bookingsList.filter((b) => (b.status || '').toUpperCase() === 'PENDING').length;
 
-  const handleDeleteEntity = async (type, id) => {
-    if (!window.confirm('Are you sure you want to delete this?')) return;
-    try {
-      if (type === 'vendor') {
-        await api.deleteVendor(id);
-      } else if (type === 'coupon') {
-        await api.deleteCoupon(id);
-      }
-      toast.success('Item deleted successfully.');
-      fetchInitialData();
-    } catch (err) {
-      toast.error(err.message || 'Failed to delete item.');
-    }
-  };
-
-  // ==========================================
-  // SIDEBAR ITEMS DEFINITIONS
-  // ==========================================
-  const menuGroups = [
-    {
-      title: 'Analytics & Core',
-      items: [
-        { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
-        { id: 'reports', label: 'Reports & Export', icon: TrendingUp },
-        { id: 'audit', label: 'Activity Logs', icon: Activity },
-      ]
-    },
-    {
-      title: 'Catalog & Staging',
-      items: [
-        { id: 'products', label: 'Products / Items', icon: Box },
-        { id: 'categories', label: 'Categories', icon: Tag },
-        { id: 'vendors', label: 'Vendors / Staging', icon: Truck },
-      ]
-    },
-    {
-      title: 'Operations',
-      items: [
-        { id: 'bookings', label: 'Bookings / Services', icon: Calendar },
-        { id: 'orders', label: 'Orders & Payments', icon: ShoppingBag },
-        { id: 'payments', label: 'Transactions Ledger', icon: CreditCard },
-        { id: 'coupons', label: 'Coupons / Promos', icon: Percent },
-      ]
-    },
-    {
-      title: 'Management & CMS',
-      items: [
-        { id: 'users', label: 'User Registry', icon: Users },
-        { id: 'roles', label: 'Roles & Security', icon: Shield },
-        { id: 'reviews', label: 'Review Moderation', icon: Star },
-        { id: 'cms', label: 'CMS Content', icon: FileText },
-        { id: 'notifications', label: 'System Alerts', icon: Bell },
-        { id: 'settings', label: 'General Settings', icon: Settings },
-      ]
-    }
+  const navItems = [
+    { id: 'overview', label: 'Dashboard', icon: LayoutDashboard },
+    { id: 'bookings', label: 'Bookings', icon: Calendar, badge: pendingBookingsCount },
+    { id: 'walkin', label: 'Walk-in Customers', icon: ShoppingBag, href: '/offline-sales' },
+    { id: 'products', label: 'Items / Inventory', icon: Box },
+    { id: 'categories', label: 'Categories', icon: Tag },
+    { id: 'users', label: 'Customers', icon: Users },
+    { id: 'notifications', label: 'Alerts', icon: Bell, badge: unreadAlertsCount },
   ];
 
-  // Helper to resolve breadcrumb titles
-  const getBreadcrumbTitle = () => {
-    for (const group of menuGroups) {
-      const match = group.items.find(i => i.id === activeTab);
-      if (match) return match.label;
-    }
-    return 'Admin Portal';
-  };
+  const activeTitle = navItems.find((n) => n.id === activeTab)?.label || 'Admin Panel';
+
+  // Helper: clean phone link
+  const cleanPhone = (raw) => (raw || '').replace(/\+/g, '').replace(/[-\s]/g, '').trim();
 
   // ==========================================
-  // RENDER DYNAMIC VIEWS
+  // VIEWS
   // ==========================================
-
-  // Tab 1: Dashboard Overview
   const renderOverview = () => {
     const displayStats = stats || {
       totalRevenue: 0,
-      totalBookings: 0,
+      totalBookings: bookingsList.length,
       activeItems: 0,
-      newCustomers: 0
+      newCustomers: 0,
     };
+    const recentBookings = bookingsList.slice(0, 5);
 
-    return (
-      <div className="space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-300">
-        {/* Metric Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-          <div className="bg-[#0f1224] border border-white/5 p-6 rounded-2xl flex items-center shadow-xl">
-            <div className="p-4 bg-amber-500/10 text-amber-500 rounded-xl mr-4 border border-amber-500/20">
-              <DollarSign className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Total Revenue</p>
-              <h3 className="text-2xl font-extrabold text-white mt-1">₹{displayStats.totalRevenue.toLocaleString()}</h3>
-            </div>
-          </div>
-
-          <div className="bg-[#0f1224] border border-white/5 p-6 rounded-2xl flex items-center shadow-xl">
-            <div className="p-4 bg-emerald-500/10 text-emerald-500 rounded-xl mr-4 border border-emerald-500/20">
-              <TrendingUp className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Total Bookings</p>
-              <h3 className="text-2xl font-extrabold text-white mt-1">{displayStats.totalBookings}</h3>
-            </div>
-          </div>
-
-          <div className="bg-[#0f1224] border border-white/5 p-6 rounded-2xl flex items-center shadow-xl">
-            <div className="p-4 bg-indigo-500/10 text-indigo-500 rounded-xl mr-4 border border-indigo-500/20">
-              <Box className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">Active Catalog</p>
-              <h3 className="text-2xl font-extrabold text-white mt-1">{displayStats.activeItems} Items</h3>
-            </div>
-          </div>
-
-          <div className="bg-[#0f1224] border border-white/5 p-6 rounded-2xl flex items-center shadow-xl">
-            <div className="p-4 bg-purple-500/10 text-purple-500 rounded-xl mr-4 border border-purple-500/20">
-              <Users className="w-6 h-6" />
-            </div>
-            <div>
-              <p className="text-xs text-slate-400 font-medium uppercase tracking-wider">New Customers</p>
-              <h3 className="text-2xl font-extrabold text-white mt-1">{displayStats.newCustomers} Accounts</h3>
-            </div>
-          </div>
-        </div>
-
-        {/* Visual Charts Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* SVG Monthly Revenue Chart */}
-          <div className="lg:col-span-8 bg-[#0f1224] border border-white/5 p-6 rounded-2xl shadow-xl space-y-4">
-            <div className="flex justify-between items-center">
-              <div>
-                <h3 className="text-lg font-bold">Revenue Growth</h3>
-                <p className="text-xs text-slate-400">Monthly gross sales overview</p>
-              </div>
-              <span className="bg-amber-500/10 text-amber-500 px-3 py-1 rounded-full text-xs font-semibold border border-amber-500/20">
-                Live Server Data
-              </span>
-            </div>
-            <div className="relative h-60 w-full pt-4">
-              {/* Pure SVG Line Chart */}
-              <svg className="w-full h-full" viewBox="0 0 500 200" preserveAspectRatio="none">
-                <defs>
-                  <linearGradient id="gradient" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#f59e0b" stopOpacity="0.4" />
-                    <stop offset="100%" stopColor="#f59e0b" stopOpacity="0.0" />
-                  </linearGradient>
-                </defs>
-                {/* Horizontal grid lines */}
-                <line x1="0" y1="50" x2="500" y2="50" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
-                <line x1="0" y1="100" x2="500" y2="100" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
-                <line x1="0" y1="150" x2="500" y2="150" stroke="rgba(255,255,255,0.05)" strokeWidth="1" />
-
-                {/* Area path */}
-                <path
-                  d="M 0 170 C 50 160, 100 130, 150 140 C 200 150, 250 80, 300 70 C 350 60, 400 30, 450 40 C 475 45, 500 20, 500 20 L 500 190 L 0 190 Z"
-                  fill="url(#gradient)"
-                />
-
-                {/* Line path */}
-                <path
-                  d="M 0 170 C 50 160, 100 130, 150 140 C 200 150, 250 80, 300 70 C 350 60, 400 30, 450 40 C 475 45, 500 20, 500 20"
-                  fill="none"
-                  stroke="#f59e0b"
-                  strokeWidth="3"
-                />
-              </svg>
-              {/* X Axis Labels */}
-              <div className="flex justify-between text-[10px] text-slate-400 pt-2 font-medium px-2">
-                <span>Jan</span>
-                <span>Mar</span>
-                <span>May</span>
-                <span>Jul</span>
-                <span>Sep</span>
-                <span>Nov</span>
-                <span>Dec</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Quick Actions Panel */}
-          <div className="lg:col-span-4 bg-[#0f1224] border border-white/5 p-6 rounded-2xl shadow-xl flex flex-col justify-between">
-            <div>
-              <h3 className="text-lg font-bold mb-1">Quick Actions</h3>
-              <p className="text-xs text-slate-400 mb-6 font-medium">Frequent operator events</p>
-            </div>
-            <div className="space-y-4">
-              <a href="/offline-sales" className="flex items-center p-3.5 bg-white/5 border border-white/5 rounded-xl hover:bg-white/10 hover:border-amber-500/30 transition-all group">
-                <div className="w-10 h-10 bg-amber-500/10 rounded-lg flex items-center justify-center mr-3 group-hover:scale-105 transition-transform text-amber-500 border border-amber-500/20">
-                  <ShoppingBag className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="font-bold text-sm block">Record Walk-in Sale</span>
-                  <span className="text-[11px] text-slate-400">Offline cashier transaction invoice</span>
-                </div>
-              </a>
-
-              <button onClick={() => setActiveTab('bookings')} className="w-full text-left flex items-center p-3.5 bg-white/5 border border-white/5 rounded-xl hover:bg-white/10 hover:border-amber-500/30 transition-all group">
-                <div className="w-10 h-10 bg-emerald-500/10 rounded-lg flex items-center justify-center mr-3 group-hover:scale-105 transition-transform text-emerald-500 border border-emerald-500/20">
-                  <Calendar className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="font-bold text-sm block">Pending Reservations</span>
-                  <span className="text-[11px] text-slate-400">Confirm/Transition active services</span>
-                </div>
-              </button>
-
-              <button onClick={() => setActiveTab('notifications')} className="w-full text-left flex items-center p-3.5 bg-white/5 border border-white/5 rounded-xl hover:bg-white/10 hover:border-amber-500/30 transition-all group">
-                <div className="w-10 h-10 bg-purple-500/10 rounded-lg flex items-center justify-center mr-3 group-hover:scale-105 transition-transform text-purple-500 border border-purple-500/20">
-                  <Bell className="w-5 h-5" />
-                </div>
-                <div>
-                  <span className="font-bold text-sm block">System Alerts</span>
-                  <span className="text-[11px] text-slate-400">Stock shortages & order warnings</span>
-                </div>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // Tab 2: User Management Registry
-  const renderUsers = () => {
-    return (
-      <div className="bg-[#0f1224] border border-white/5 rounded-2xl overflow-hidden shadow-xl animate-in fade-in duration-300">
-        <div className="p-6 border-b border-white/5 flex justify-between items-center bg-white/2">
-          <div>
-            <h3 className="text-lg font-bold">User Registry</h3>
-            <p className="text-xs text-slate-400">Manage global system administrators, staff and customers</p>
-          </div>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-white/5 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-white/5">
-                <th className="p-4">Name</th>
-                <th className="p-4">Email</th>
-                <th className="p-4">Phone</th>
-                <th className="p-4">Role Status</th>
-                <th className="p-4">Creation Date</th>
-                <th className="p-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-sm">
-              {usersList.map(u => (
-                <tr key={u.id} className="hover:bg-white/2 transition-colors">
-                  <td className="p-4 font-bold">{u.firstName} {u.lastName}</td>
-                  <td className="p-4 text-slate-300">{u.email}</td>
-                  <td className="p-4 text-slate-400">{u.phone || 'N/A'}</td>
-                  <td className="p-4">
-                    <select
-                      value={u.role}
-                      onChange={(e) => handleUserRoleChange(u.id, e.target.value)}
-                      disabled={u.email === user?.email}
-                      className="bg-[#070914] border border-white/10 text-white rounded-lg px-2.5 py-1 text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                    >
-                      <option value="CUSTOMER">Customer</option>
-                      <option value="STAFF">Staff</option>
-                      <option value="ADMIN">Admin</option>
-                    </select>
-                  </td>
-                  <td className="p-4 text-slate-400">{u.createdAt ? new Date(u.createdAt).toLocaleDateString() : 'N/A'}</td>
-                  <td className="p-4 text-right">
-                    <button
-                      onClick={() => handleUserDelete(u.id)}
-                      disabled={u.email === user?.email}
-                      className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-colors disabled:opacity-30 disabled:hover:bg-transparent"
-                      title="Remove Account"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {usersList.length === 0 && (
-                <tr>
-                  <td colSpan="6" className="p-8 text-center text-slate-400">No users found in database.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  };
-
-  // Tab 3: Vendor Registry
-  const renderVendors = () => {
     return (
       <div className="space-y-6 animate-in fade-in duration-300">
-        <div className="flex justify-between items-center">
-          <div>
-            <h3 className="text-lg font-bold">Staging & Vendor Directory</h3>
-            <p className="text-xs text-slate-400">Authorized event decorators, catering services and support teams</p>
+        {/* KPI Cards */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
+          <div className="bg-[#0f1224] border border-white/10 p-4 sm:p-5 rounded-2xl flex items-center gap-3.5 shadow-lg">
+            <div className="p-3 bg-amber-500/10 text-amber-400 rounded-xl border border-amber-500/20 shrink-0">
+              <DollarSign className="w-5 h-5 sm:w-6 sm:h-6" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-xs text-slate-400 font-semibold uppercase tracking-wider truncate">Revenue</p>
+              <h3 className="text-lg sm:text-2xl font-extrabold text-white mt-0.5 truncate">
+                ₹{Number(displayStats.totalRevenue || 0).toLocaleString()}
+              </h3>
+            </div>
           </div>
-          <button
-            onClick={() => openEditModal('vendor')}
-            className="bg-amber-500 hover:bg-amber-400 text-black px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-md flex items-center"
+
+          <div className="bg-[#0f1224] border border-white/10 p-4 sm:p-5 rounded-2xl flex items-center gap-3.5 shadow-lg">
+            <div className="p-3 bg-emerald-500/10 text-emerald-400 rounded-xl border border-emerald-500/20 shrink-0">
+              <TrendingUp className="w-5 h-5 sm:w-6 sm:h-6" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-xs text-slate-400 font-semibold uppercase tracking-wider truncate">Bookings</p>
+              <h3 className="text-lg sm:text-2xl font-extrabold text-white mt-0.5">{displayStats.totalBookings}</h3>
+            </div>
+          </div>
+
+          <div className="bg-[#0f1224] border border-white/10 p-4 sm:p-5 rounded-2xl flex items-center gap-3.5 shadow-lg">
+            <div className="p-3 bg-indigo-500/10 text-indigo-400 rounded-xl border border-indigo-500/20 shrink-0">
+              <Box className="w-5 h-5 sm:w-6 sm:h-6" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-xs text-slate-400 font-semibold uppercase tracking-wider truncate">Items</p>
+              <h3 className="text-lg sm:text-2xl font-extrabold text-white mt-0.5">{displayStats.activeItems}</h3>
+            </div>
+          </div>
+
+          <div className="bg-[#0f1224] border border-white/10 p-4 sm:p-5 rounded-2xl flex items-center gap-3.5 shadow-lg">
+            <div className="p-3 bg-purple-500/10 text-purple-400 rounded-xl border border-purple-500/20 shrink-0">
+              <Users className="w-5 h-5 sm:w-6 sm:h-6" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[10px] sm:text-xs text-slate-400 font-semibold uppercase tracking-wider truncate">Customers</p>
+              <h3 className="text-lg sm:text-2xl font-extrabold text-white mt-0.5">{displayStats.newCustomers}</h3>
+            </div>
+          </div>
+        </div>
+
+        {/* Quick Actions */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          <Link
+            to="/offline-sales"
+            className="flex items-center gap-3.5 p-4 bg-gradient-to-br from-amber-500/15 to-[#0f1224] border border-amber-500/30 rounded-2xl hover:border-amber-400 transition-all group"
           >
-            <Plus className="w-4 h-4 mr-1.5" /> Register Vendor
+            <div className="w-10 h-10 bg-amber-500 text-black rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <ShoppingBag className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-bold text-sm text-white">Walk-in Customer</p>
+              <p className="text-[11px] text-amber-200/70 truncate">POS billing &amp; returns</p>
+            </div>
+          </Link>
+
+          <button
+            onClick={() => setActiveTab('bookings')}
+            className="flex items-center gap-3.5 p-4 bg-[#0f1224] border border-white/10 rounded-2xl hover:border-emerald-400/40 transition-all text-left group cursor-pointer"
+          >
+            <div className="w-10 h-10 bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Calendar className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-bold text-sm text-white">
+                Manage Bookings {pendingBookingsCount > 0 && <span className="text-amber-400">({pendingBookingsCount})</span>}
+              </p>
+              <p className="text-[11px] text-slate-400 truncate">Approve &amp; update status</p>
+            </div>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('products')}
+            className="flex items-center gap-3.5 p-4 bg-[#0f1224] border border-white/10 rounded-2xl hover:border-indigo-400/40 transition-all text-left group cursor-pointer"
+          >
+            <div className="w-10 h-10 bg-indigo-500/15 text-indigo-400 border border-indigo-500/25 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Box className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-bold text-sm text-white">Items / Inventory</p>
+              <p className="text-[11px] text-slate-400 truncate">Add or edit rental stock</p>
+            </div>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('categories')}
+            className="flex items-center gap-3.5 p-4 bg-[#0f1224] border border-white/10 rounded-2xl hover:border-purple-400/40 transition-all text-left group cursor-pointer"
+          >
+            <div className="w-10 h-10 bg-purple-500/15 text-purple-400 border border-purple-500/25 rounded-xl flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+              <Tag className="w-5 h-5" />
+            </div>
+            <div className="min-w-0">
+              <p className="font-bold text-sm text-white">Categories</p>
+              <p className="text-[11px] text-slate-400 truncate">Organize catalog groups</p>
+            </div>
           </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {vendorsList.map(v => (
-            <div key={v.id} className="bg-[#0f1224] border border-white/5 p-6 rounded-2xl flex flex-col justify-between hover:border-amber-500/20 transition-all shadow-xl">
-              <div className="space-y-3">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h4 className="font-bold text-lg">{v.name}</h4>
-                    <span className="bg-white/5 border border-white/10 px-2 py-0.5 rounded text-[10px] text-slate-300 font-semibold tracking-wide uppercase">
-                      {v.serviceType}
-                    </span>
-                  </div>
-                  <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${v.active ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20' : 'bg-red-500/10 text-red-500 border border-red-500/20'}`}>
-                    {v.active ? 'Active' : 'Suspended'}
-                  </span>
-                </div>
-                <div className="text-xs text-slate-400 space-y-1 pt-2">
-                  <p>Email: <span className="text-slate-200">{v.email || 'N/A'}</span></p>
-                  <p>Phone: <span className="text-slate-200">{v.phone || 'N/A'}</span></p>
-                  <p className="flex items-center">
-                    Rating: <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400 mx-1" />
-                    <span className="text-slate-200 font-bold">{v.rating}</span>
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex justify-end space-x-2 pt-6 mt-6 border-t border-white/5">
-                <button
-                  onClick={() => openEditModal('vendor', v)}
-                  className="p-1.5 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg hover:text-white transition-colors"
-                >
-                  <Edit2 className="w-4 h-4" />
-                </button>
-                <button
-                  onClick={() => handleDeleteEntity('vendor', v.id)}
-                  className="p-1.5 bg-white/5 hover:bg-red-500/20 text-slate-300 hover:text-red-500 rounded-lg transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+        {/* Recent Bookings Preview */}
+        <div className="bg-[#0f1224] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
+          <div className="p-4 sm:p-5 border-b border-white/5 flex items-center justify-between">
+            <div>
+              <h3 className="text-base font-bold text-white">Recent Booking Requests</h3>
+              <p className="text-xs text-slate-400 mt-0.5">Latest customer orders needing attention</p>
             </div>
-          ))}
-          {vendorsList.length === 0 && (
-            <div className="col-span-full p-8 text-center bg-[#0f1224] border border-dashed border-white/10 rounded-2xl text-slate-400">
-              No staging vendors registered yet. Add a partner to begin.
-            </div>
-          )}
-        </div>
-      </div>
-    );
-  };
+            <button
+              onClick={() => setActiveTab('bookings')}
+              className="text-xs font-bold text-amber-400 hover:text-amber-300 cursor-pointer"
+            >
+              View All
+            </button>
+          </div>
 
-  // Tab 4: Booking Registry
-  const renderBookings = () => {
-    return (
-      <div className="bg-[#0f1224] border border-white/5 rounded-2xl overflow-hidden shadow-xl animate-in fade-in duration-300">
-        <div className="p-6 border-b border-white/5">
-          <h3 className="text-lg font-bold">Client Booking Logs</h3>
-          <p className="text-xs text-slate-400">Monitor upcoming decoration rentals, event venues, and handle order status transitions</p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-white/5 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-white/5">
-                <th className="p-4">Booking Number / ID</th>
-                <th className="p-4">Customer Details</th>
-                <th className="p-4">Event Details</th>
-                <th className="p-4">Amount</th>
-                <th className="p-4">Operational Status</th>
-                <th className="p-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-sm">
-              {bookingsList.map(b => (
-                <tr key={b.id} className="hover:bg-white/2 transition-colors">
-                  <td className="p-4 font-bold text-amber-500">{b.bookingNumber || `#${b.id.substring(0, 8)}`}</td>
-                  <td className="p-4 text-xs">
-                    <p className="font-semibold text-white text-sm">{b.fullName || `${b.user?.firstName || 'Guest'} ${b.user?.lastName || ''}`.trim()}</p>
-                    <p className="text-slate-400 mt-0.5">WhatsApp: <strong className="text-emerald-400">{b.whatsAppNumber || b.user?.phone || 'N/A'}</strong></p>
-                    {b.email && <p className="text-slate-500">{b.email}</p>}
-                  </td>
-                  <td className="p-4">
-                    <p className="text-white font-medium">{new Date(b.eventDate).toLocaleDateString()} @ {b.eventTime}</p>
-                    <p className="text-xs text-slate-400 truncate max-w-xs">{b.eventLocation}</p>
-                  </td>
-                  <td className="p-4 font-bold text-white">₹{b.totalAmount}</td>
-                  <td className="p-4">
-                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider border ${
-                      b.status === 'PENDING' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/20' :
-                      b.status === 'APPROVED' ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' :
-                      b.status === 'REJECTED' ? 'bg-red-500/10 text-red-400 border-red-500/20' :
-                      'bg-slate-500/10 text-slate-400 border-white/5'
-                    }`}>
-                      {b.status}
-                    </span>
-                  </td>
-                  <td className="p-4 text-right space-x-1.5 whitespace-nowrap">
-                    {/* View Details */}
-                    <button
-                      onClick={() => { setSelectedBooking(b); setIsBookingModalOpen(true); }}
-                      className="p-2 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white rounded-lg border border-white/5 transition-all inline-flex items-center justify-center"
-                      title="View Booking Details"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
+          {recentBookings.length === 0 ? (
+            <p className="p-8 text-center text-sm text-slate-400">No bookings yet.</p>
+          ) : (
+            <div className="divide-y divide-white/5">
+              {recentBookings.map((b) => {
+                const badge = getBookingBadge(b.status);
+                return (
+                  <div key={b.id} className="p-4 sm:px-5 flex flex-wrap items-center justify-between gap-3 hover:bg-white/[0.02] transition-colors">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-sm text-amber-400">
+                          {b.bookingNumber || `#${b.id.substring(0, 8)}`}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${badge.cls}`}>
+                          {badge.label}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-300 mt-1 truncate">
+                        {b.fullName || 'Guest'} &middot; {b.eventDate ? new Date(b.eventDate).toLocaleDateString() : 'TBD'} &middot; ₹{Number(b.totalAmount || 0).toLocaleString()}
+                      </p>
+                    </div>
 
-                    {/* Open WhatsApp */}
-                    {(b.whatsAppNumber || b.user?.phone) && (
-                      <a
-                        href={`https://wa.me/${(b.whatsAppNumber || b.user?.phone).replace(/\+/g, '').replace(/[-\s]/g, '').trim()}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="p-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded-lg border border-emerald-500/20 transition-all inline-flex items-center justify-center"
-                        title="Chat on WhatsApp"
-                      >
-                        <MessageCircle className="w-3.5 h-3.5 fill-emerald-400/10" />
-                      </a>
-                    )}
-
-                    {/* Call Customer */}
-                    {(b.whatsAppNumber || b.user?.phone) && (
-                      <a
-                        href={`tel:${b.whatsAppNumber || b.user?.phone}`}
-                        className="p-2 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white rounded-lg border border-white/5 transition-all inline-flex items-center justify-center"
-                        title="Call Customer"
-                      >
-                        <Phone className="w-3.5 h-3.5" />
-                      </a>
-                    )}
-
-                    {/* Quick Approve/Reject buttons if Pending */}
-                    {b.status === 'PENDING' && (
-                      <>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {b.status === 'PENDING' && (
                         <button
-                          onClick={() => handleBookingStatusChange(b.id, 'APPROVED')}
-                          className="px-2.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-[10px] rounded-lg transition-all uppercase tracking-wider inline-flex items-center"
-                          title="Approve Booking"
+                          onClick={() => handleBookingStatusChange(b.id, 'CONFIRMED')}
+                          className="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-400 text-black font-bold text-xs rounded-lg cursor-pointer"
                         >
                           Approve
                         </button>
-                        <button
-                          onClick={() => handleBookingStatusChange(b.id, 'REJECTED')}
-                          className="px-2.5 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 font-bold text-[10px] rounded-lg transition-all uppercase tracking-wider inline-flex items-center"
-                          title="Reject Booking"
-                        >
-                          Reject
-                        </button>
-                      </>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {bookingsList.length === 0 && (
-                <tr>
-                  <td colSpan="6" className="p-8 text-center text-slate-400">No event bookings registered.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  };
-
-  // Tab 5: Orders Registry
-  const renderOrders = () => {
-    return (
-      <div className="bg-[#0f1224] border border-white/5 rounded-2xl overflow-hidden shadow-xl animate-in fade-in duration-300">
-        <div className="p-6 border-b border-white/5">
-          <h3 className="text-lg font-bold">Client Order Logs</h3>
-          <p className="text-xs text-slate-400">Review online checkout invoice reports and transaction receipts</p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-white/5 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-white/5">
-                <th className="p-4">Order ID</th>
-                <th className="p-4">Placed By</th>
-                <th className="p-4">Payment Info</th>
-                <th className="p-4">Total Price</th>
-                <th className="p-4">State</th>
-                <th className="p-4">Date</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-sm">
-              {ordersList.map(o => (
-                <tr key={o.id} className="hover:bg-white/2 transition-colors">
-                  <td className="p-4 font-bold text-amber-500">#{o.id.substring(0, 8)}</td>
-                  <td className="p-4">
-                    <p className="font-semibold text-white">{o.customerName || 'Anonymous Client'}</p>
-                    <p className="text-xs text-slate-400">{o.customerEmail || 'N/A'}</p>
-                  </td>
-                  <td className="p-4">
-                    <p className="text-white font-medium">{o.paymentMethod || 'Stripe'}</p>
-                    <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded font-bold">
-                      {o.paymentStatus}
-                    </span>
-                  </td>
-                  <td className="p-4 font-bold text-white">₹{o.totalAmount}</td>
-                  <td className="p-4">
-                    <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${o.status === 'COMPLETED' ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20' :
-                        o.status === 'CANCELLED' ? 'bg-red-500/10 text-red-400 border border-red-500/20' :
-                          'bg-blue-500/10 text-blue-400 border border-blue-500/20'
-                      }`}>
-                      {o.status}
-                    </span>
-                  </td>
-                  <td className="p-4 text-slate-400">{new Date(o.createdAt).toLocaleDateString()}</td>
-                </tr>
-              ))}
-              {ordersList.length === 0 && (
-                <tr>
-                  <td colSpan="6" className="p-8 text-center text-slate-400">No checkout orders registered yet.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  };
-
-  // Tab 6: Coupons
-  const renderCoupons = () => {
-    return (
-      <div className="space-y-6 animate-in fade-in duration-300">
-        <div className="flex justify-between items-center">
-          <div>
-            <h3 className="text-lg font-bold">Promotions & Coupons</h3>
-            <p className="text-xs text-slate-400">Manage client discount codes, Fixed and Percentage offsets</p>
-          </div>
-          <button
-            onClick={() => openEditModal('coupon')}
-            className="bg-amber-500 hover:bg-amber-400 text-black px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-md flex items-center"
-          >
-            <Plus className="w-4 h-4 mr-1.5" /> Create Coupon
-          </button>
-        </div>
-
-        <div className="bg-[#0f1224] border border-white/5 rounded-2xl overflow-hidden shadow-xl">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-white/5 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-white/5">
-                  <th className="p-4">Coupon Code</th>
-                  <th className="p-4">Discount Magnitude</th>
-                  <th className="p-4">Expiry Date</th>
-                  <th className="p-4">Usage Stats</th>
-                  <th className="p-4">Status</th>
-                  <th className="p-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 text-sm">
-                {couponsList.map(c => (
-                  <tr key={c.id} className="hover:bg-white/2 transition-colors">
-                    <td className="p-4 font-extrabold text-white text-md tracking-wider">{c.code}</td>
-                    <td className="p-4 text-slate-200 font-semibold">
-                      {c.discountType === 'PERCENTAGE' ? `${c.discountAmount}% OFF` : `₹${c.discountAmount} Flat`}
-                    </td>
-                    <td className="p-4 text-slate-400">{c.expiryDate ? new Date(c.expiryDate).toLocaleDateString() : 'Never Expires'}</td>
-                    <td className="p-4 text-slate-300 font-medium">
-                      {c.usageCount} / {c.usageLimit} claims
-                    </td>
-                    <td className="p-4">
-                      <span className={`px-2 py-0.5 rounded text-xs font-bold ${c.active ? 'bg-emerald-500/10 text-emerald-400' : 'bg-red-500/10 text-red-400'}`}>
-                        {c.active ? 'Active' : 'Expired/Paused'}
-                      </span>
-                    </td>
-                    <td className="p-4 text-right space-x-1">
+                      )}
                       <button
-                        onClick={() => openEditModal('coupon', c)}
-                        className="p-1.5 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg hover:text-white transition-colors"
+                        onClick={() => openBookingModal(b)}
+                        className="p-2 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white rounded-lg border border-white/10 cursor-pointer"
+                        title="View Details"
                       >
-                        <Edit2 className="w-4 h-4" />
+                        <Eye className="w-4 h-4" />
                       </button>
-                      <button
-                        onClick={() => handleDeleteEntity('coupon', c.id)}
-                        className="p-1.5 bg-white/5 hover:bg-red-500/20 text-slate-300 hover:text-red-500 rounded-lg transition-colors"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {couponsList.length === 0 && (
-                  <tr>
-                    <td colSpan="6" className="p-8 text-center text-slate-400">No promotion coupons configured.</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // Tab 7: Review Moderation
-  const renderReviews = () => {
-    return (
-      <div className="bg-[#0f1224] border border-white/5 rounded-2xl overflow-hidden shadow-xl animate-in fade-in duration-300">
-        <div className="p-6 border-b border-white/5">
-          <h3 className="text-lg font-bold">Review & Quality Moderation</h3>
-          <p className="text-xs text-slate-400">Examine ratings left by user accounts on inventory equipment items</p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-white/5 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-white/5">
-                <th className="p-4">Product ID / Name</th>
-                <th className="p-4">User</th>
-                <th className="p-4">Rating</th>
-                <th className="p-4">Comment Review</th>
-                <th className="p-4 text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-sm">
-              {reviewsList.map(r => (
-                <tr key={r.id} className="hover:bg-white/2 transition-colors">
-                  <td className="p-4">
-                    <p className="font-semibold text-white">{r.item?.name || 'Equipment Item'}</p>
-                    <p className="text-[10px] text-slate-400 truncate max-w-[150px]">ID: {r.item?.id}</p>
-                  </td>
-                  <td className="p-4 text-slate-300">{r.user?.email || 'Guest Client'}</td>
-                  <td className="p-4">
-                    <div className="flex items-center">
-                      <Star className="w-4 h-4 text-amber-400 fill-amber-400 mr-1" />
-                      <span className="font-bold">{r.rating}</span>
                     </div>
-                  </td>
-                  <td className="p-4 text-slate-400 italic max-w-sm">"{r.comment}"</td>
-                  <td className="p-4 text-right">
-                    <button
-                      onClick={() => handleDeleteReview(r.id)}
-                      className="p-1.5 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-lg transition-colors border border-red-500/20"
-                    >
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {reviewsList.length === 0 && (
-                <tr>
-                  <td colSpan="5" className="p-8 text-center text-slate-400">No client reviews registered.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  };
-
-  // Tab 8: Audit Logs
-  const renderAudit = () => {
-    return (
-      <div className="bg-[#0f1224] border border-white/5 rounded-2xl overflow-hidden shadow-xl animate-in fade-in duration-300">
-        <div className="p-6 border-b border-white/5 bg-white/2">
-          <h3 className="text-lg font-bold">Security & Audit Logs</h3>
-          <p className="text-xs text-slate-400">Historical records of staff interactions and ledger changes</p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-white/5 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-white/5">
-                <th className="p-4">Action Event</th>
-                <th className="p-4">Staff Principal</th>
-                <th className="p-4">Timestamp</th>
-                <th className="p-4">Operation Summary</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-sm">
-              {activityLogs.map(l => (
-                <tr key={l.id} className="hover:bg-white/2 transition-colors">
-                  <td className="p-4 font-bold text-amber-400 text-xs tracking-wider">{l.action}</td>
-                  <td className="p-4 text-slate-300 font-semibold">{l.userEmail}</td>
-                  <td className="p-4 text-slate-400">{new Date(l.timestamp).toLocaleString()}</td>
-                  <td className="p-4 text-slate-300 max-w-sm">{l.details}</td>
-                </tr>
-              ))}
-              {activityLogs.length === 0 && (
-                <tr>
-                  <td colSpan="4" className="p-8 text-center text-slate-400">No activity logs recorded yet.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  };
-
-  // Tab 9: System Settings
-  const renderSettings = () => {
-    return (
-      <div className="space-y-6 animate-in fade-in duration-300">
-        <div className="flex justify-between items-center">
-          <div>
-            <h3 className="text-lg font-bold">System Global Settings</h3>
-            <p className="text-xs text-slate-400">Control payment sandboxes, support contact emails and base store parameters</p>
-          </div>
-          <button
-            onClick={() => openEditModal('setting')}
-            className="bg-amber-500 hover:bg-amber-400 text-black px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-md flex items-center"
-          >
-            <Plus className="w-4 h-4 mr-1.5" /> Define Setting
-          </button>
-        </div>
-
-        <div className="bg-[#0f1224] border border-white/5 rounded-2xl overflow-hidden shadow-xl">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-white/5 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-white/5">
-                  <th className="p-4">Key Configuration</th>
-                  <th className="p-4">Configuration Value</th>
-                  <th className="p-4">Summary description</th>
-                  <th className="p-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 text-sm">
-                {systemSettings.map(s => (
-                  <tr key={s.id} className="hover:bg-white/2 transition-colors">
-                    <td className="p-4 font-bold text-white">{s.settingKey}</td>
-                    <td className="p-4 text-amber-500 font-mono">{s.settingValue}</td>
-                    <td className="p-4 text-slate-400 max-w-sm">{s.description || 'No description provided.'}</td>
-                    <td className="p-4 text-right">
-                      <button
-                        onClick={() => openEditModal('setting', s)}
-                        className="p-1.5 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg hover:text-white transition-colors"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {systemSettings.length === 0 && (
-                  <tr>
-                    <td colSpan="4" className="p-8 text-center text-slate-400">No settings found in database. Create one to begin.</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // Tab 10: CMS Content Manager
-  const renderCms = () => {
-    return (
-      <div className="space-y-6 animate-in fade-in duration-300">
-        <div className="flex justify-between items-center">
-          <div>
-            <h3 className="text-lg font-bold">CMS Page Editor</h3>
-            <p className="text-xs text-slate-400">Manage terms of service, safety policies, or general FAQ elements</p>
-          </div>
-          <button
-            onClick={() => openEditModal('cms')}
-            className="bg-amber-500 hover:bg-amber-400 text-black px-4 py-2 rounded-xl text-xs font-bold transition-all shadow-md flex items-center"
-          >
-            <Plus className="w-4 h-4 mr-1.5" /> Add Content Block
-          </button>
-        </div>
-
-        <div className="bg-[#0f1224] border border-white/5 rounded-2xl overflow-hidden shadow-xl">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-white/5 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-white/5">
-                  <th className="p-4">CMS Key</th>
-                  <th className="p-4">Title Heading</th>
-                  <th className="p-4">Category Group</th>
-                  <th className="p-4">HTML Body Preview</th>
-                  <th className="p-4 text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-white/5 text-sm">
-                {cmsList.map(c => (
-                  <tr key={c.id} className="hover:bg-white/2 transition-colors">
-                    <td className="p-4 font-bold text-amber-500">{c.contentKey}</td>
-                    <td className="p-4 text-white font-semibold">{c.title || 'N/A'}</td>
-                    <td className="p-4 text-slate-300">{c.category}</td>
-                    <td className="p-4 text-slate-400 truncate max-w-xs">{c.contentHtml}</td>
-                    <td className="p-4 text-right">
-                      <button
-                        onClick={() => openEditModal('cms', c)}
-                        className="p-1.5 bg-white/5 hover:bg-white/10 text-slate-300 rounded-lg hover:text-white transition-colors"
-                      >
-                        <Edit2 className="w-4 h-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {cmsList.length === 0 && (
-                  <tr>
-                    <td colSpan="5" className="p-8 text-center text-slate-400">No CMS pages added.</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // Tab 11: System Alerts
-  const renderNotifications = () => {
-    return (
-      <div className="bg-[#0f1224] border border-white/5 rounded-2xl overflow-hidden shadow-xl animate-in fade-in duration-300">
-        <div className="p-6 border-b border-white/5 flex justify-between items-center bg-white/2">
-          <div>
-            <h3 className="text-lg font-bold">System Warning Alerts</h3>
-            <p className="text-xs text-slate-400">Trigger logs for product stock outages, client claims, or payment updates</p>
-          </div>
-          {notificationsList.some(n => !n.readStatus) && (
-            <button
-              onClick={handleMarkNotificationsRead}
-              className="bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/20 text-xs font-bold px-3 py-1.5 rounded-lg transition-all"
-            >
-              Mark All as Read
-            </button>
+                  </div>
+                );
+              })}
+            </div>
           )}
         </div>
-        <div className="p-6 space-y-4">
-          {notificationsList.map(n => (
-            <div key={n.id} className={`p-4 border rounded-xl flex justify-between items-center transition-all ${n.readStatus ? 'bg-white/2 border-white/5 opacity-60' : 'bg-amber-500/5 border-amber-500/20 shadow-md'
-              }`}>
-              <div className="flex items-center space-x-3">
-                <Info className={`w-5 h-5 ${n.readStatus ? 'text-slate-500' : 'text-amber-500'}`} />
-                <div>
-                  <p className={`text-sm ${n.readStatus ? 'text-slate-300' : 'text-white font-bold'}`}>{n.message}</p>
-                  <p className="text-[10px] text-slate-400 mt-0.5">{new Date(n.createdAt).toLocaleString()}</p>
+      </div>
+    );
+  };
+
+  const renderBookings = () => {
+    const filterPills = [
+      { key: 'ALL', label: 'All' },
+      { key: 'PENDING', label: 'Pending' },
+      { key: 'CONFIRMED', label: 'Confirmed' },
+      { key: 'DISPATCHED', label: 'Dispatched' },
+      { key: 'EVENT_COMPLETED', label: 'Event Done' },
+      { key: 'RETURN_COMPLETED', label: 'Completed' },
+      { key: 'REJECTED', label: 'Rejected' },
+    ];
+
+    return (
+      <div className="space-y-4 animate-in fade-in duration-300">
+        {/* Search & Filter Bar */}
+        <div className="bg-[#0f1224] border border-white/10 p-4 rounded-2xl space-y-3">
+          <div className="relative">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400 pointer-events-none" />
+            <input
+              type="text"
+              value={bookingSearch}
+              onChange={(e) => setBookingSearch(e.target.value)}
+              placeholder="Search by booking ID, customer name, phone, or location..."
+              className="w-full pl-10 pr-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+            />
+          </div>
+
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide">
+            {filterPills.map((pill) => (
+              <button
+                key={pill.key}
+                onClick={() => setBookingFilter(pill.key)}
+                className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition-all cursor-pointer border ${
+                  bookingFilter === pill.key
+                    ? 'bg-amber-500 text-black border-amber-500'
+                    : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                }`}
+              >
+                {pill.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Mobile Card View */}
+        <div className="md:hidden space-y-3">
+          {filteredBookings.map((b) => {
+            const badge = getBookingBadge(b.status);
+            const phone = b.whatsAppNumber || b.user?.phone;
+            return (
+              <div key={b.id} className="bg-[#0f1224] border border-white/10 rounded-2xl p-4 space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-amber-400 text-sm">{b.bookingNumber || `#${b.id.substring(0, 8)}`}</p>
+                    <p className="font-bold text-white text-base mt-0.5">{b.fullName || 'Guest'}</p>
+                  </div>
+                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase border ${badge.cls}`}>
+                    {badge.label}
+                  </span>
+                </div>
+
+                <div className="text-xs text-slate-300 space-y-1">
+                  <p><Clock className="inline w-3.5 h-3.5 text-amber-400 mr-1" /> {b.eventDate ? new Date(b.eventDate).toLocaleDateString() : 'TBD'} {b.eventTime ? `@ ${b.eventTime}` : ''}</p>
+                  <p className="truncate text-slate-400">{b.eventLocation}</p>
+                  <p className="font-bold text-white pt-1">Total: <span className="text-amber-400">₹{Number(b.totalAmount || 0).toLocaleString()}</span></p>
+                  <p className={`text-[11px] font-semibold ${getPaymentSummary(b).cls}`}>{getPaymentSummary(b).label}</p>
+                </div>
+
+                <div className="pt-2 border-t border-white/5 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => openBookingModal(b)}
+                      className="flex-1 py-2 bg-amber-500 hover:bg-amber-400 text-black rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      <Eye className="w-3.5 h-3.5" /> View &amp; Manage
+                    </button>
+                    {phone && (
+                      <>
+                        <a
+                          href={`tel:${phone}`}
+                          className="p-2 bg-white/5 hover:bg-white/10 text-slate-200 border border-white/10 rounded-xl"
+                          title="Call Customer"
+                        >
+                          <Phone className="w-4 h-4" />
+                        </a>
+                        <a
+                          href={`https://wa.me/${cleanPhone(phone)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="p-2 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/25 rounded-xl"
+                          title="WhatsApp"
+                        >
+                          <MessageCircle className="w-4 h-4" />
+                        </a>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
-              {!n.readStatus && (
+            );
+          })}
+          {filteredBookings.length === 0 && (
+            <div className="bg-[#0f1224] border border-white/10 rounded-2xl p-8 text-center text-sm text-slate-400">
+              No matching bookings found.
+            </div>
+          )}
+        </div>
+
+        {/* Desktop Table View */}
+        <div className="hidden md:block bg-[#0f1224] border border-white/10 rounded-2xl overflow-hidden shadow-xl">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-white/5 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-white/5">
+                  <th className="p-4">Booking ID</th>
+                  <th className="p-4">Customer</th>
+                  <th className="p-4">Event Details</th>
+                  <th className="p-4">Amount &amp; Payment</th>
+                  <th className="p-4">Active Status</th>
+                  <th className="p-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5 text-sm">
+                {filteredBookings.map((b) => {
+                  const phone = b.whatsAppNumber || b.user?.phone;
+                  const badge = getBookingBadge(b.status);
+                  const pay = getPaymentSummary(b);
+                  return (
+                    <tr key={b.id} className="hover:bg-white/[0.02] transition-colors">
+                      <td className="p-4 font-bold text-amber-400 whitespace-nowrap">
+                        {b.bookingNumber || `#${b.id.substring(0, 8)}`}
+                      </td>
+                      <td className="p-4 text-xs">
+                        <p className="font-semibold text-white text-sm">
+                          {b.fullName || `${b.user?.firstName || 'Guest'} ${b.user?.lastName || ''}`.trim()}
+                        </p>
+                        <p className="text-slate-400 mt-0.5">{phone || 'N/A'}</p>
+                      </td>
+                      <td className="p-4">
+                        <p className="text-white font-medium whitespace-nowrap">
+                          {b.eventDate ? new Date(b.eventDate).toLocaleDateString() : 'TBD'} {b.eventTime ? `@ ${b.eventTime}` : ''}
+                        </p>
+                        <p className="text-xs text-slate-400 truncate max-w-[220px]">{b.eventLocation}</p>
+                      </td>
+                      <td className="p-4 whitespace-nowrap">
+                        <p className="font-bold text-white">₹{pay.total.toLocaleString()}</p>
+                        <p className={`text-[11px] font-semibold mt-0.5 ${pay.cls}`}>{pay.label}</p>
+                      </td>
+                      <td className="p-4 whitespace-nowrap">
+                        <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider border ${badge.cls}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full bg-current ${(b.status || '').toUpperCase() === 'PENDING' ? 'animate-pulse' : ''}`} />
+                          {badge.label}
+                        </span>
+                      </td>
+                      <td className="p-4 text-right whitespace-nowrap space-x-1.5">
+                        <button
+                          onClick={() => openBookingModal(b)}
+                          className="p-2 bg-amber-500/15 hover:bg-amber-500 hover:text-black text-amber-400 rounded-lg border border-amber-500/30 inline-flex items-center transition-colors cursor-pointer"
+                          title="View Details & Update Status"
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
+                        {phone && (
+                          <>
+                            <a
+                              href={`tel:${phone}`}
+                              className="p-2 bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white rounded-lg border border-white/10 inline-flex items-center"
+                              title="Call Customer"
+                            >
+                              <Phone className="w-4 h-4" />
+                            </a>
+                            <a
+                              href={`https://wa.me/${cleanPhone(phone)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="p-2 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 rounded-lg border border-emerald-500/20 inline-flex items-center"
+                              title="WhatsApp"
+                            >
+                              <MessageCircle className="w-4 h-4" />
+                            </a>
+                          </>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {filteredBookings.length === 0 && (
+                  <tr>
+                    <td colSpan="6" className="p-8 text-center text-slate-400">
+                      No matching bookings found.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    );
+  };
+
+  const renderUsers = () => (
+    <div className="bg-[#0f1224] border border-white/10 rounded-2xl overflow-hidden shadow-xl animate-in fade-in duration-300">
+      <div className="p-4 sm:p-5 border-b border-white/5">
+        <h3 className="text-base sm:text-lg font-bold text-white">Registered Customers</h3>
+        <p className="text-xs text-slate-400 mt-0.5">{usersList.length} total accounts</p>
+      </div>
+
+      {/* Mobile Cards */}
+      <div className="md:hidden divide-y divide-white/5">
+        {usersList.map((u) => (
+          <div key={u.id} className="p-4 space-y-2">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="font-bold text-white truncate">{u.firstName} {u.lastName}</p>
+                <p className="text-xs text-slate-400 truncate">{u.email}</p>
+                <p className="text-xs text-slate-400">{u.phone || 'No phone'}</p>
+              </div>
+              {u.email !== user?.email && (
                 <button
-                  onClick={() => handleMarkSingleRead(n.id)}
-                  className="bg-white/5 hover:bg-white/10 text-slate-300 hover:text-white text-[10px] font-bold px-2.5 py-1 rounded-lg border border-white/5 transition-all"
+                  onClick={() => setDeleteUserTarget(u)}
+                  className="p-2 text-red-400 bg-red-500/10 rounded-lg cursor-pointer shrink-0"
+                  title="Delete User"
                 >
-                  Mark as Read
+                  <Trash2 className="w-4 h-4" />
                 </button>
               )}
             </div>
-          ))}
-          {notificationsList.length === 0 && (
-            <p className="text-center text-slate-400 py-6">No notifications logs recorded.</p>
+            <select
+              value={u.role}
+              onChange={(e) => handleUserRoleChange(u.id, e.target.value)}
+              disabled={u.email === user?.email}
+              className="bg-[#070914] border border-white/10 text-white rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-amber-400 disabled:opacity-50"
+            >
+              <option value="CUSTOMER">Customer</option>
+              <option value="STAFF">Staff</option>
+              <option value="ADMIN">Admin</option>
+            </select>
+          </div>
+        ))}
+      </div>
+
+      {/* Desktop Table */}
+      <div className="hidden md:block overflow-x-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="bg-white/5 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-white/5">
+              <th className="p-4">Name</th>
+              <th className="p-4">Email</th>
+              <th className="p-4">Phone</th>
+              <th className="p-4">Role</th>
+              <th className="p-4 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-white/5 text-sm">
+            {usersList.map((u) => (
+              <tr key={u.id} className="hover:bg-white/[0.02] transition-colors">
+                <td className="p-4 font-bold text-white">{u.firstName} {u.lastName}</td>
+                <td className="p-4 text-slate-300">{u.email}</td>
+                <td className="p-4 text-slate-400">{u.phone || 'N/A'}</td>
+                <td className="p-4">
+                  <select
+                    value={u.role}
+                    onChange={(e) => handleUserRoleChange(u.id, e.target.value)}
+                    disabled={u.email === user?.email}
+                    className="bg-[#070914] border border-white/10 text-white rounded-lg px-2.5 py-1 text-xs focus:outline-none focus:border-amber-400 disabled:opacity-50"
+                  >
+                    <option value="CUSTOMER">Customer</option>
+                    <option value="STAFF">Staff</option>
+                    <option value="ADMIN">Admin</option>
+                  </select>
+                </td>
+                <td className="p-4 text-right">
+                  {u.email !== user?.email && (
+                    <button
+                      onClick={() => setDeleteUserTarget(u)}
+                      className="p-2 text-red-400 hover:bg-red-500/15 rounded-lg transition-colors cursor-pointer"
+                      title="Delete User"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+
+  const renderNotifications = () => (
+    <div className="bg-[#0f1224] border border-white/10 rounded-2xl overflow-hidden shadow-xl animate-in fade-in duration-300">
+      <div className="p-4 sm:p-5 border-b border-white/5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3 className="text-base sm:text-lg font-bold text-white">Booking &amp; System Alerts</h3>
+          <p className="text-xs text-slate-400 mt-0.5">{unreadAlertsCount} unread notifications</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {unreadAlertsCount > 0 && (
+            <button
+              onClick={handleMarkAllRead}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs rounded-xl cursor-pointer"
+            >
+              <CheckCheck className="w-4 h-4" /> Mark All Read
+            </button>
+          )}
+          {notificationsList.length > 0 && (
+            <button
+              onClick={handleClearAllAlerts}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-red-500/10 hover:bg-red-500/20 text-red-400 border border-red-500/20 font-bold text-xs rounded-xl cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" /> Clear All
+            </button>
           )}
         </div>
       </div>
-    );
-  };
 
-  // Tab 12: Reports & Analytics
-  const renderReports = () => {
-    // 1. Service Breakdown by categories
-    const categoryStats = categoriesList.map(cat => {
-      const catItems = itemsList.filter(item => item.categoryId === cat.id);
-      const count = catItems.length;
-      const percentage = itemsList.length > 0 ? Math.round((count / itemsList.length) * 100) : 0;
-      return {
-        name: cat.name,
-        count,
-        percentage
-      };
-    });
-
-    // Sort by count desc
-    categoryStats.sort((a, b) => b.count - a.count);
-
-    // 2. Ledger Collections Ratio
-    const onlineTotal = ordersList.reduce((sum, o) => sum + (o.totalAmount || 0), 0);
-    const offlineTotal = offlineSalesList.reduce((sum, s) => sum + (s.totalAmount || 0), 0);
-    const grandTotal = onlineTotal + offlineTotal;
-    const onlinePercentage = grandTotal > 0 ? Math.round((onlineTotal / grandTotal) * 100) : 50;
-    const offlinePercentage = grandTotal > 0 ? Math.round((offlineTotal / grandTotal) * 100) : 50;
-
-    return (
-      <div className="space-y-6 animate-in fade-in duration-300">
-        <div className="bg-[#0f1224] border border-white/5 p-6 rounded-2xl shadow-xl space-y-4">
-          <h3 className="text-lg font-bold">General Business Reports</h3>
-          <p className="text-xs text-slate-400">Download system transaction exports in CSV format</p>
-          <div className="flex space-x-4 pt-4">
-            <button
-              onClick={() => {
-                toast.success('Simulation: Exporting Order Logs to CSV completed.');
-              }}
-              className="bg-amber-500 hover:bg-amber-400 text-black px-4 py-2.5 rounded-xl text-xs font-bold transition-all shadow-md"
+      <div className="divide-y divide-white/5">
+        {notificationsList.length === 0 ? (
+          <p className="p-8 text-center text-sm text-slate-400">No alerts yet.</p>
+        ) : (
+          notificationsList.map((n) => (
+            <div
+              key={n.id}
+              onClick={() => !n.readStatus && handleMarkSingleRead(n.id)}
+              className={`p-4 sm:px-5 flex items-start justify-between gap-3 transition-colors ${
+                n.readStatus ? 'opacity-65' : 'bg-amber-500/[0.04] cursor-pointer hover:bg-amber-500/[0.08]'
+              }`}
             >
-              Export Order Logs (CSV)
-            </button>
-            <button
-              onClick={() => {
-                toast.success('Simulation: Exporting Booking Calendar reports completed.');
-              }}
-              className="bg-white/5 border border-white/10 hover:bg-white/10 text-white px-4 py-2.5 rounded-xl text-xs font-bold transition-all"
-            >
-              Export Rental Reports (CSV)
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-[#0f1224] border border-white/5 p-6 rounded-2xl shadow-xl">
-            <h4 className="font-bold text-md mb-2">Service Breakdown</h4>
-            <p className="text-xs text-slate-400 mb-4">Distribution of items across categories</p>
-            <div className="space-y-4 pt-2">
-              {categoryStats.map((stat, idx) => (
-                <div key={idx}>
-                  <div className="flex justify-between text-xs font-medium mb-1">
-                    <span>{stat.name} ({stat.count} items)</span>
-                    <span className="text-amber-500">{stat.percentage}%</span>
-                  </div>
-                  <div className="w-full bg-white/5 h-2 rounded-full overflow-hidden">
-                    <div className="bg-amber-500 h-full transition-all duration-500" style={{ width: `${stat.percentage}%` }} />
-                  </div>
-                </div>
-              ))}
-              {categoryStats.length === 0 && (
-                <p className="text-xs text-slate-400">No category breakdown available.</p>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm text-white font-medium leading-snug">{n.message}</p>
+                <span className="text-[11px] text-slate-500 block mt-1">
+                  {n.createdAt ? new Date(n.createdAt).toLocaleString() : 'Just now'}
+                </span>
+              </div>
+              {!n.readStatus && (
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0 mt-1.5" />
               )}
             </div>
-          </div>
-
-          <div className="bg-[#0f1224] border border-white/5 p-6 rounded-2xl shadow-xl">
-            <h4 className="font-bold text-md mb-2">Ledger Collections Ratio</h4>
-            <p className="text-xs text-slate-400 mb-4">Online checkout orders vs Offline Walk-in sales volume</p>
-            <div className="space-y-4 pt-2">
-              <div>
-                <div className="flex justify-between text-xs font-medium mb-1">
-                  <span>Online Payments (Stripe) - ₹{onlineTotal.toLocaleString()}</span>
-                  <span className="text-emerald-500">{onlinePercentage}%</span>
-                </div>
-                <div className="w-full bg-white/5 h-2 rounded-full overflow-hidden">
-                  <div className="bg-emerald-500 h-full transition-all duration-500" style={{ width: `${onlinePercentage}%` }} />
-                </div>
-              </div>
-              <div>
-                <div className="flex justify-between text-xs font-medium mb-1">
-                  <span>Offline Payments (Cash/Transfer) - ₹{offlineTotal.toLocaleString()}</span>
-                  <span className="text-amber-500">{offlinePercentage}%</span>
-                </div>
-                <div className="w-full bg-white/5 h-2 rounded-full overflow-hidden">
-                  <div className="bg-amber-500 h-full transition-all duration-500" style={{ width: `${offlinePercentage}%` }} />
-                </div>
-              </div>
-              <div className="pt-2 border-t border-white/5 mt-2 flex justify-between items-center text-xs font-bold">
-                <span>Total Billing Combined</span>
-                <span className="text-white text-sm">₹{grandTotal.toLocaleString()}</span>
-              </div>
-            </div>
-          </div>
-        </div>
+          ))
+        )}
       </div>
-    );
-  };
+    </div>
+  );
 
-  // Tab 13: Transactions Ledger
-  const renderPayments = () => {
-    return (
-      <div className="bg-[#0f1224] border border-white/5 rounded-2xl overflow-hidden shadow-xl animate-in fade-in duration-300">
-        <div className="p-6 border-b border-white/5">
-          <h3 className="text-lg font-bold">Transactions & Cash Ledger</h3>
-          <p className="text-xs text-slate-400">Integrated audit report of completed credit charges, bank transitions, and deposits</p>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="bg-white/5 text-slate-400 text-xs font-semibold uppercase tracking-wider border-b border-white/5">
-                <th className="p-4">Reference ID</th>
-                <th className="p-4">Payment Method</th>
-                <th className="p-4">Payment Status</th>
-                <th className="p-4">Amount</th>
-                <th className="p-4">Client email</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-white/5 text-sm">
-              {ordersList.map(o => (
-                <tr key={o.id} className="hover:bg-white/2 transition-colors">
-                  <td className="p-4 font-bold text-amber-500">ONLINE_ORDER_{o.id.substring(0, 6)}</td>
-                  <td className="p-4 text-slate-300">{o.paymentMethod || 'Stripe'}</td>
-                  <td className="p-4">
-                    <span className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded text-[11px] font-bold">
-                      {o.paymentStatus}
-                    </span>
-                  </td>
-                  <td className="p-4 font-bold text-white">₹{o.totalAmount}</td>
-                  <td className="p-4 text-slate-400">{o.customerEmail || 'N/A'}</td>
-                </tr>
-              ))}
-              {ordersList.length === 0 && (
-                <tr>
-                  <td colSpan="5" className="p-8 text-center text-slate-400">No payment records located.</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    );
-  };
-
-  // Tab 14: Roles & Permissions
-  const renderRoles = () => {
-    return (
-      <div className="bg-[#0f1224] border border-white/5 rounded-2xl overflow-hidden shadow-xl animate-in fade-in duration-300">
-        <div className="p-6 border-b border-white/5">
-          <h3 className="text-lg font-bold">Role & Security Policy Permissions</h3>
-          <p className="text-xs text-slate-400">Configure global permission scopes for ADMIN, STAFF and standard CUSTOMER</p>
-        </div>
-        <div className="p-6 space-y-6">
-          <div className="border border-white/5 rounded-xl p-5 bg-white/2">
-            <h4 className="font-bold text-white mb-4">Admin Security Scope (Default settings)</h4>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-              <label className="flex items-center space-x-2 text-xs font-semibold">
-                <input type="checkbox" defaultChecked disabled className="rounded bg-[#070914] border-white/25 text-amber-500 focus:ring-amber-500" />
-                <span>Manage Inventory (CRUD)</span>
-              </label>
-              <label className="flex items-center space-x-2 text-xs font-semibold">
-                <input type="checkbox" defaultChecked disabled className="rounded bg-[#070914] border-white/25 text-amber-500 focus:ring-amber-500" />
-                <span>Adjust Client Roles</span>
-              </label>
-              <label className="flex items-center space-x-2 text-xs font-semibold">
-                <input type="checkbox" defaultChecked disabled className="rounded bg-[#070914] border-white/25 text-amber-500 focus:ring-amber-500" />
-                <span>View Order Invoices</span>
-              </label>
-            </div>
-          </div>
-          <div className="border border-white/5 rounded-xl p-5 bg-white/2">
-            <h4 className="font-bold text-white mb-4">Staff Security Scope</h4>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-              <label className="flex items-center space-x-2 text-xs font-semibold">
-                <input type="checkbox" defaultChecked disabled className="rounded bg-[#070914] border-white/25 text-amber-500 focus:ring-amber-500" />
-                <span>Add Offline Sales</span>
-              </label>
-              <label className="flex items-center space-x-2 text-xs font-semibold">
-                <input type="checkbox" defaultChecked disabled className="rounded bg-[#070914] border-white/25 text-amber-500 focus:ring-amber-500" />
-                <span>Register Walk-in Customers</span>
-              </label>
-              <label className="flex items-center space-x-2 text-xs font-semibold">
-                <input type="checkbox" disabled className="rounded bg-[#070914] border-white/25 text-amber-500 focus:ring-amber-500" />
-                <span>Delete Categories</span>
-              </label>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  // Helper to choose view renderer
   const renderActiveView = () => {
     if (activeTab === 'overview') return renderOverview();
-    if (activeTab === 'users') return renderUsers();
-    if (activeTab === 'vendors') return renderVendors();
+    if (activeTab === 'bookings') return renderBookings();
     if (activeTab === 'products') return <InventoryManager />;
     if (activeTab === 'categories') return <CategoryManager />;
-    if (activeTab === 'bookings') return renderBookings();
-    if (activeTab === 'orders') return renderOrders();
-    if (activeTab === 'payments') return renderPayments();
-    if (activeTab === 'coupons') return renderCoupons();
-    if (activeTab === 'reviews') return renderReviews();
+    if (activeTab === 'users') return renderUsers();
     if (activeTab === 'notifications') return renderNotifications();
-    if (activeTab === 'cms') return renderCms();
-    if (activeTab === 'audit') return renderAudit();
-    if (activeTab === 'settings') return renderSettings();
-    if (activeTab === 'reports') return renderReports();
-    if (activeTab === 'roles') return renderRoles();
-    return <div className="text-center p-8 text-slate-400">Tab view not implemented yet.</div>;
+    return null;
   };
 
   return (
-    <div className="flex-1 flex bg-[#070914] text-white">
-      <SEO title="Admin Dashboard Portal" description="Manage EventDeco rentals and sales ledger." />
+    <div className="min-h-screen w-full flex bg-[#070914] text-white overflow-x-hidden">
+      <SEO title="Admin Panel - Shree Mangalam Event" description="Manage bookings, walk-in customers, items, and categories." />
 
-      {/* Mobile Backdrop Overlay */}
+      {/* Mobile Overlay */}
       {isSidebarOpen && (
         <div
           onClick={() => setIsSidebarOpen(false)}
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden transition-opacity duration-300 cursor-pointer"
+          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm lg:hidden"
         />
       )}
 
-      {/* Sidebar Navigation */}
-      <aside className={`fixed inset-y-0 left-0 z-50 w-72 bg-[#090b16] border-r border-white/5 flex flex-col justify-between transform ${
-        isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
-      } lg:static lg:flex-shrink-0 transition-transform duration-300 ease-in-out`}>
-        <div className="flex flex-col h-full overflow-y-auto pb-4">
-          {/* Logo Header */}
-          <div className="p-6 border-b border-white/5 flex items-center justify-between bg-white/2">
-            <a href="/admin" className="flex items-center justify-center w-full">
-              <img src="/images/logo.png" alt="EventDeco Logo" className="h-16 sm:h-20 w-auto object-contain transition-transform duration-300 hover:scale-105" />
-            </a>
-            <button onClick={() => setIsSidebarOpen(false)} className="lg:hidden text-slate-400 hover:text-white ml-2 shrink-0">
+      {/* Clean Sidebar */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 w-[270px] max-w-[85vw] sm:w-72 bg-[#090b16] border-r border-white/10 flex flex-col justify-between transform ${
+          isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        } lg:static lg:shrink-0 transition-transform duration-300 ease-in-out`}
+      >
+        <div className="flex flex-col h-full overflow-y-auto">
+          {/* Brand Header */}
+          <div className="px-3.5 py-4 border-b border-white/10 flex items-center justify-between gap-2 min-w-0">
+            <button onClick={() => { setActiveTab('overview'); setIsSidebarOpen(false); }} className="text-left min-w-0 flex-1 cursor-pointer">
+              <BrandLogo size="sm" />
+            </button>
+            <button
+              onClick={() => setIsSidebarOpen(false)}
+              className="lg:hidden p-1.5 text-slate-400 hover:text-white rounded-lg"
+              aria-label="Close Menu"
+            >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          {/* Nav Items */}
-          <nav className="p-4 space-y-6">
-            {menuGroups.map((group, gIdx) => (
-              <div key={gIdx} className="space-y-1.5">
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest block px-3 mb-1">
-                  {group.title}
-                </span>
-                {group.items.map(item => {
-                  const Icon = item.icon;
-                  const isActive = activeTab === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => {
-                        setActiveTab(item.id);
-                        setIsSidebarOpen(false);
-                      }}
-                      className={`w-full flex items-center px-3.5 py-2.5 rounded-xl transition-all duration-200 text-xs font-semibold ${isActive
-                          ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/10'
-                          : 'text-slate-400 hover:bg-white/5 hover:text-white'
-                        }`}
-                    >
-                      <Icon className="w-4.5 h-4.5 mr-3 flex-shrink-0" />
-                      {item.label}
-                    </button>
-                  );
-                })}
-              </div>
-            ))}
-          </nav>
-        </div>
+          {/* Simplified Nav Items */}
+          <nav className="p-3 sm:p-4 space-y-1.5 flex-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
 
-        {/* Footer info */}
-        <div className="p-6 border-t border-white/5 bg-white/2 flex items-center justify-between text-xs">
-          <div>
-            <p className="font-bold text-white truncate max-w-[150px]">{user?.firstName || 'Staff'}</p>
-            <span className="text-[10px] text-amber-500 font-semibold uppercase">{user?.role || 'Operator'}</span>
+              if (item.href) {
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.href}
+                    onClick={() => setIsSidebarOpen(false)}
+                    className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold text-amber-300 bg-amber-500/10 border border-amber-500/20 hover:bg-amber-500/20 transition-all"
+                  >
+                    <span className="flex items-center gap-3">
+                      <Icon className="w-4 h-4 shrink-0" />
+                      {item.label}
+                    </span>
+                  </Link>
+                );
+              }
+
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setIsSidebarOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-semibold transition-all cursor-pointer ${
+                    isActive
+                      ? 'bg-amber-500 text-black shadow-lg shadow-amber-500/15'
+                      : 'text-slate-300 hover:bg-white/5 hover:text-white'
+                  }`}
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon className="w-4 h-4 shrink-0" />
+                    {item.label}
+                  </span>
+                  {item.badge > 0 && (
+                    <span
+                      className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                        isActive ? 'bg-black text-amber-400' : 'bg-amber-500 text-black'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Admin Profile & Logout */}
+          <div className="p-4 border-t border-white/10 bg-white/[0.02] flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="font-bold text-sm text-white truncate">{user?.firstName || 'Admin'}</p>
+              <span className="text-[10px] text-amber-400 font-semibold uppercase tracking-wider">Administrator</span>
+            </div>
+            <button
+              onClick={logout}
+              className="p-2 bg-white/5 hover:bg-red-500/20 text-slate-400 hover:text-red-400 rounded-xl transition-colors cursor-pointer"
+              title="Log Out"
+            >
+              <LogOut className="w-4 h-4" />
+            </button>
           </div>
-          <button
-            onClick={logout}
-            className="p-2 bg-white/5 hover:bg-red-500/20 text-slate-400 hover:text-red-400 rounded-lg transition-colors"
-            title="Log Out"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
       </aside>
 
-      {/* Main Container */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-y-auto">
-        {/* Top Navbar */}
-        <header className="sticky top-0 z-40 bg-[#070914]/90 backdrop-blur border-b border-white/5 py-4 px-6 lg:px-8 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        {/* Top Bar */}
+        <header className="sticky top-0 z-30 bg-[#070914]/95 backdrop-blur-md border-b border-white/10 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => setIsSidebarOpen(true)}
-              className="lg:hidden p-2 text-slate-400 hover:text-white bg-white/5 rounded-lg border border-white/5"
+              className="lg:hidden p-2 bg-white/5 border border-white/10 rounded-xl text-slate-200 hover:text-white cursor-pointer"
+              aria-label="Open Menu"
             >
               <Menu className="w-5 h-5" />
             </button>
-
-            {/* Mobile View Branding Logo */}
-            <div className="lg:hidden flex items-center pl-2">
-              <img src="/images/logo.png" alt="EventDeco Logo" className="h-10 sm:h-12 w-auto object-contain brightness-110 drop-shadow-[0_0_10px_rgba(255,255,255,0.05)]" />
-            </div>
-
-            {/* Breadcrumbs */}
-            <div className="hidden sm:flex items-center space-x-2 text-xs font-medium text-slate-400">
-              <span>Admin</span>
-              <ChevronRight className="w-3.5 h-3.5 text-slate-600" />
-              <span className="text-white font-bold">{getBreadcrumbTitle()}</span>
-            </div>
+            <h1 className="text-lg sm:text-xl font-extrabold text-white truncate">{activeTitle}</h1>
           </div>
 
-          <div className="flex items-center space-x-4">
-            {/* Direct Home Page Link */}
-
-
+          <div className="flex items-center gap-2">
             {/* Notification Bell */}
             <div className="relative">
               <button
-                onClick={() => setShowNotificationDropdown(!showNotificationDropdown)}
-                className="p-2 text-slate-400 hover:text-white bg-white/5 border border-white/5 rounded-lg transition-all relative"
-                title="Notifications"
+                onClick={() => setShowNotificationDropdown((prev) => !prev)}
+                className="relative p-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-slate-300 hover:text-white cursor-pointer"
+                title="Alerts"
               >
-                <Bell className="w-4.5 h-4.5" />
-                {notificationsList.filter(n => !n.readStatus).length > 0 && (
-                  <span className="absolute top-0 right-0 transform translate-x-1/3 -translate-y-1/3 bg-amber-500 text-black text-[9px] font-bold h-4 w-4 rounded-full flex items-center justify-center border border-[#070914] animate-pulse">
-                    {notificationsList.filter(n => !n.readStatus).length}
+                <Bell className="w-4 h-4" />
+                {unreadAlertsCount > 0 && (
+                  <span className="absolute -top-1 -right-1 bg-amber-500 text-black text-[9px] font-black rounded-full min-w-[16px] h-4 px-1 flex items-center justify-center">
+                    {unreadAlertsCount}
                   </span>
                 )}
               </button>
 
-              {/* Notification Dropdown */}
               {showNotificationDropdown && (
-                <div className="absolute right-0 mt-3 w-80 bg-[#0f1224] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden animate-in fade-in slide-in-from-top-2 duration-200">
-                  <div className="p-4 border-b border-white/5 flex justify-between items-center bg-white/2">
-                    <h4 className="text-xs font-bold text-white uppercase tracking-wider">Alerts & Notifications</h4>
-                    {notificationsList.some(n => !n.readStatus) && (
+                <div className="fixed sm:absolute left-4 right-4 sm:left-auto sm:right-0 mt-2 sm:w-80 bg-[#0f1224] border border-white/10 rounded-2xl shadow-2xl z-50 overflow-hidden">
+                  <div className="p-3.5 border-b border-white/5 flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-white uppercase tracking-wider">Recent Alerts</span>
+                    <div className="flex items-center gap-2.5">
+                      {notificationsList.length > 0 && (
+                        <button
+                          onClick={handleClearAllAlerts}
+                          className="text-[11px] text-red-400 hover:text-red-300 cursor-pointer"
+                        >
+                          Clear All
+                        </button>
+                      )}
                       <button
-                        onClick={handleMarkNotificationsRead}
-                        className="text-[10px] text-amber-400 hover:text-amber-300 font-semibold transition-colors"
+                        onClick={() => { setShowNotificationDropdown(false); setActiveTab('notifications'); }}
+                        className="text-[11px] text-amber-400 hover:underline cursor-pointer"
                       >
-                        Mark all as read
+                        View All
                       </button>
-                    )}
+                    </div>
                   </div>
-                  <div className="max-h-72 overflow-y-auto divide-y divide-white/5">
+                  <div className="max-h-60 overflow-y-auto divide-y divide-white/5">
                     {notificationsList.slice(0, 5).map((n) => (
-                      <div
-                        key={n.id}
-                        onClick={() => {
-                          handleMarkSingleRead(n.id);
-                        }}
-                        className={`p-3.5 flex items-start gap-3 cursor-pointer hover:bg-white/5 transition-colors ${
-                          !n.readStatus ? 'bg-amber-500/5' : ''
-                        }`}
-                      >
-                        <div className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
-                          !n.readStatus ? 'bg-amber-500 animate-pulse' : 'bg-transparent'
-                        }`} />
-                        <div className="flex-1 min-w-0">
-                          <p className={`text-xs leading-normal break-words ${
-                            !n.readStatus ? 'text-white font-semibold' : 'text-slate-400'
-                          }`}>
-                            {n.message}
-                          </p>
-                          <span className="text-[9px] text-slate-500 mt-1 block">
-                            {new Date(n.createdAt || new Date()).toLocaleString()}
-                          </span>
-                        </div>
+                      <div key={n.id} className="p-3 text-xs text-slate-200 leading-snug">
+                        <p>{n.message}</p>
+                        <span className="text-[10px] text-slate-500 block mt-1">
+                          {n.createdAt ? new Date(n.createdAt).toLocaleTimeString() : 'Just now'}
+                        </span>
                       </div>
                     ))}
                     {notificationsList.length === 0 && (
-                      <div className="p-6 text-center text-xs text-slate-500">
-                        No notifications found.
-                      </div>
+                      <p className="p-4 text-center text-xs text-slate-400">No alerts yet.</p>
                     )}
-                  </div>
-                  <div className="p-3 border-t border-white/5 text-center bg-white/2">
-                    <button
-                      onClick={() => {
-                        setActiveTab('notifications');
-                        setShowNotificationDropdown(false);
-                      }}
-                      className="text-xs text-amber-500 hover:text-amber-400 font-bold block w-full"
-                    >
-                      View All Notifications
-                    </button>
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Sync button */}
             <button
-              onClick={fetchInitialData}
-              className="p-2 text-slate-400 hover:text-white bg-white/5 border border-white/5 rounded-lg transition-all"
-              title="Sync Data"
+              onClick={fetchTabData}
+              className="p-2 text-slate-300 hover:text-white bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl transition-all cursor-pointer"
+              title="Refresh Data"
             >
-              <RefreshCw className="w-4.5 h-4.5" />
+              <RefreshCw className="w-4 h-4" />
             </button>
           </div>
         </header>
 
-        {/* Content Body */}
-        <main className="p-6 lg:p-10 flex-1 bg-gradient-to-b from-[#070914] to-[#04050a]">
+        {/* Body */}
+        <main className="p-3.5 sm:p-6 lg:p-8 flex-1 min-w-0 overflow-x-hidden">
           {error && (
-            <div className="bg-red-500/10 text-red-500 p-4 rounded-xl mb-8 border border-red-500/20 flex items-center space-x-2 text-sm">
-              <AlertTriangle className="w-5 h-5" />
+            <div className="bg-red-500/10 text-red-400 p-4 rounded-xl mb-6 border border-red-500/20 flex items-center gap-2 text-sm">
+              <AlertTriangle className="w-5 h-5 shrink-0" />
               <span>{error}</span>
             </div>
           )}
 
           {loading ? (
-            <div className="h-96 flex items-center justify-center">
+            <div className="h-80 flex items-center justify-center">
               <LoadingSpinner />
             </div>
           ) : (
@@ -1575,395 +1078,249 @@ const AdminDashboard = () => {
         </main>
       </div>
 
-      {/* ==========================================
-          MODAL POPUP DIALOGS (SHARED FORM EDITOR)
-          ========================================== */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="bg-[#0f1224] border border-white/10 w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-            <div className="flex justify-between items-center p-6 border-b border-white/5 bg-white/2">
-              <h3 className="text-lg font-bold">
-                {editItem ? 'Modify Item Settings' : 'Create New Registration'}
-              </h3>
-              <button onClick={() => setIsModalOpen(false)} className="text-slate-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {/* Elaborate Booking Details Modal */}
+      {isBookingModalOpen && selectedBooking && (() => {
+        const currentStatus = (selectedBooking.status || 'PENDING').toUpperCase();
+        const modalBadge = getBookingBadge(currentStatus);
+        const stageIdx = TRACKING_STAGES.findIndex(
+          (st) => st.value === currentStatus || (currentStatus === 'APPROVED' && st.value === 'CONFIRMED') || (currentStatus === 'COMPLETED' && st.value === 'RETURN_COMPLETED')
+        );
+        const totalAmt = Number(selectedBooking.totalAmount || 0);
+        const enteredPaid = paymentPaidInput === '' ? 0 : Math.max(0, parseFloat(paymentPaidInput) || 0);
+        const remainingDue = Math.max(0, totalAmt - enteredPaid);
 
-            <form onSubmit={handleSaveModal} className="p-6 space-y-4 overflow-y-auto max-h-[70vh]">
-              {modalType === 'vendor' && (
-                <>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase">Vendor Name</label>
-                    <input
-                      required
-                      value={formData.name || ''}
-                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-400 uppercase">Service Category</label>
-                      <select
-                        value={formData.serviceType || 'DJ'}
-                        onChange={(e) => setFormData({ ...formData, serviceType: e.target.value })}
-                        className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                      >
-                        <option value="DJ">DJ & sound setups</option>
-                        <option value="Florist">Florist & Flowers</option>
-                        <option value="Catering">Catering Services</option>
-                        <option value="Staging">Staging & Canopies</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-400 uppercase">Rating Score</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        min="1"
-                        max="5"
-                        value={formData.rating || 5.0}
-                        onChange={(e) => setFormData({ ...formData, rating: parseFloat(e.target.value) })}
-                        className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase">Contact Email</label>
-                    <input
-                      type="email"
-                      value={formData.email || ''}
-                      onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase">Contact Phone</label>
-                    <input
-                      type="text"
-                      value={formData.phone || ''}
-                      onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                    />
-                  </div>
-                  <div className="flex items-center space-x-2 pt-2">
-                    <input
-                      type="checkbox"
-                      id="vendorActive"
-                      checked={formData.active !== false}
-                      onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
-                      className="rounded bg-[#070914] border-white/25 text-amber-500 focus:ring-amber-500"
-                    />
-                    <label htmlFor="vendorActive" className="text-xs font-semibold text-slate-300">
-                      Vendor is active and eligible for bookings
-                    </label>
-                  </div>
-                </>
-              )}
-
-              {modalType === 'coupon' && (
-                <>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase">Promo Code</label>
-                    <input
-                      required
-                      value={formData.code || ''}
-                      onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
-                      placeholder="e.g. FESTIVE30"
-                      className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-400 uppercase">Discount Type</label>
-                      <select
-                        value={formData.discountType || 'PERCENTAGE'}
-                        onChange={(e) => setFormData({ ...formData, discountType: e.target.value })}
-                        className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                      >
-                        <option value="PERCENTAGE">Percentage (%)</option>
-                        <option value="FIXED">Flat Off (₹)</option>
-                      </select>
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-400 uppercase">Value Offset</label>
-                      <input
-                        required
-                        type="number"
-                        step="0.01"
-                        min="0"
-                        value={formData.discountAmount || ''}
-                        onChange={(e) => setFormData({ ...formData, discountAmount: parseFloat(e.target.value) })}
-                        className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-400 uppercase">Expiry Date</label>
-                      <input
-                        type="date"
-                        value={formData.expiryDate || ''}
-                        onChange={(e) => setFormData({ ...formData, expiryDate: e.target.value })}
-                        className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                      />
-                    </div>
-                    <div className="space-y-1.5">
-                      <label className="text-xs font-semibold text-slate-400 uppercase">Usage Limit</label>
-                      <input
-                        type="number"
-                        min="1"
-                        value={formData.usageLimit || 100}
-                        onChange={(e) => setFormData({ ...formData, usageLimit: parseInt(e.target.value) })}
-                        className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex items-center space-x-2 pt-2">
-                    <input
-                      type="checkbox"
-                      id="couponActive"
-                      checked={formData.active !== false}
-                      onChange={(e) => setFormData({ ...formData, active: e.target.checked })}
-                      className="rounded bg-[#070914] border-white/25 text-amber-500 focus:ring-amber-500"
-                    />
-                    <label htmlFor="couponActive" className="text-xs font-semibold text-slate-300">
-                      Coupon is active and claimable
-                    </label>
-                  </div>
-                </>
-              )}
-
-              {modalType === 'setting' && (
-                <>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase">Config Key</label>
-                    <input
-                      required
-                      disabled={!!editItem}
-                      value={formData.settingKey || ''}
-                      onChange={(e) => setFormData({ ...formData, settingKey: e.target.value })}
-                      placeholder="e.g. STRIPE_API_SANDBOX_MODE"
-                      className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none disabled:opacity-55"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase">Config Value</label>
-                    <input
-                      required
-                      value={formData.settingValue || ''}
-                      onChange={(e) => setFormData({ ...formData, settingValue: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase">Description Info</label>
-                    <textarea
-                      rows="2"
-                      value={formData.description || ''}
-                      onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none resize-none"
-                    />
-                  </div>
-                </>
-              )}
-
-              {modalType === 'cms' && (
-                <>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase">CMS block Key</label>
-                    <input
-                      required
-                      disabled={!!editItem}
-                      value={formData.contentKey || ''}
-                      onChange={(e) => setFormData({ ...formData, contentKey: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none disabled:opacity-55"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase">Cms Title</label>
-                    <input
-                      value={formData.title || ''}
-                      onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                    />
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase">CMS Category</label>
-                    <select
-                      value={formData.category || 'FAQ'}
-                      onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-sm focus:ring-1 focus:ring-amber-500 focus:outline-none"
-                    >
-                      <option value="FAQ">FAQ Page Content</option>
-                      <option value="TERMS">Terms of Service</option>
-                      <option value="PRIVACY">Privacy Policy</option>
-                      <option value="BANNERS">Homepage Marketing Banners</option>
-                    </select>
-                  </div>
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-semibold text-slate-400 uppercase">HTML / Content Body</label>
-                    <textarea
-                      rows="4"
-                      value={formData.contentHtml || ''}
-                      onChange={(e) => setFormData({ ...formData, contentHtml: e.target.value })}
-                      className="w-full px-4 py-2.5 bg-[#070914] border border-white/10 rounded-xl text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none resize-none font-mono"
-                    />
-                  </div>
-                </>
-              )}
-
-              <div className="p-6 border-t border-white/5 flex justify-end space-x-4 bg-white/2 rounded-b-2xl">
-                <button
-                  type="button"
-                  onClick={() => setIsModalOpen(false)}
-                  className="px-6 py-2 rounded-xl border border-white/10 text-slate-300 hover:bg-white/5 font-semibold text-xs transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-6 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs shadow-md transition-all"
-                >
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ==========================================
-          BOOKING DETAILS MODAL POPUP DIALOG
-          ========================================== */}
-      {isBookingModalOpen && selectedBooking && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4 animate-in fade-in duration-200">
-          <div className="bg-[#0f1224] border border-white/10 w-full max-w-xl rounded-2xl shadow-2xl overflow-hidden flex flex-col">
-            <div className="flex justify-between items-center p-6 border-b border-white/5 bg-white/2">
+        return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-3 sm:p-4 animate-in fade-in duration-200">
+          <div className="bg-[#0f1224] border border-white/10 w-full max-w-3xl rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div className="flex justify-between items-start p-4 sm:p-5 border-b border-white/10 bg-white/[0.02] gap-3">
               <div>
-                <h3 className="text-lg font-black text-white">
-                  {selectedBooking.bookingNumber || `Booking #${selectedBooking.id.substring(0, 8)}`}
-                </h3>
-                <p className="text-[10px] text-slate-400 font-medium mt-0.5">
-                  Placed on {new Date(selectedBooking.createdAt).toLocaleString()}
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-base sm:text-xl font-black text-white">
+                    {selectedBooking.bookingNumber || `Booking #${selectedBooking.id.substring(0, 8)}`}
+                  </h3>
+                  <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider border ${modalBadge.cls}`}>
+                    {modalBadge.label}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-400 mt-1">
+                  Placed on {selectedBooking.createdAt ? new Date(selectedBooking.createdAt).toLocaleString() : 'N/A'}
                 </p>
               </div>
-              <button 
-                onClick={() => { setIsBookingModalOpen(false); setSelectedBooking(null); }} 
-                className="text-slate-400 hover:text-white"
+              <button
+                onClick={() => { setIsBookingModalOpen(false); setSelectedBooking(null); }}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="p-6 space-y-6 overflow-y-auto max-h-[65vh]">
-              {/* Customer Info Card */}
-              <div className="bg-white/2 border border-white/5 p-4 rounded-xl space-y-3.5">
-                <h4 className="text-xs font-bold text-amber-500 uppercase tracking-wider">Client & Delivery Info</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs text-slate-300">
-                  <div>
-                    <span className="text-slate-400 block mb-1">Full Name</span>
-                    <strong className="text-white text-sm">{selectedBooking.fullName || 'Guest Client'}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-1">WhatsApp Contact</span>
-                    <strong className="text-white text-sm block">{selectedBooking.whatsAppNumber || 'N/A'}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-1">Email Address</span>
-                    <strong className="text-white text-sm">{selectedBooking.email || selectedBooking.user?.email || 'N/A'}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-400 block mb-1">Event Date & Delivery Time</span>
-                    <strong className="text-white text-sm block">
-                      {new Date(selectedBooking.eventDate).toLocaleDateString()} @ {selectedBooking.eventTime}
-                    </strong>
-                  </div>
-                  <div className="sm:col-span-2">
-                    <span className="text-slate-400 block mb-1">Event Location / Address</span>
-                    <strong className="text-white text-sm block leading-relaxed">{selectedBooking.eventLocation}</strong>
-                  </div>
-                  {selectedBooking.additionalNotes && (
-                    <div className="sm:col-span-2">
-                      <span className="text-slate-400 block mb-1">Additional Notes</span>
-                      <p className="bg-[#070914] p-3 rounded-lg border border-white/5 text-slate-300 italic whitespace-pre-line leading-relaxed">
-                        {selectedBooking.additionalNotes}
-                      </p>
-                    </div>
-                  )}
+            <div className="p-4 sm:p-5 space-y-5 overflow-y-auto">
+              {/* Customer Info */}
+              <div className="bg-white/[0.02] border border-white/10 p-4 rounded-xl grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Customer Name</span>
+                  <strong className="text-white text-sm">{selectedBooking.fullName || 'Guest'}</strong>
                 </div>
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Phone</span>
+                  <strong className="text-white text-sm">{selectedBooking.whatsAppNumber || 'N/A'}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Email</span>
+                  <strong className="text-white text-sm break-all">{selectedBooking.email || selectedBooking.user?.email || 'N/A'}</strong>
+                </div>
+                <div>
+                  <span className="text-slate-400 block mb-0.5">Event Date &amp; Time</span>
+                  <strong className="text-white text-sm">
+                    {selectedBooking.eventDate ? new Date(selectedBooking.eventDate).toLocaleDateString() : 'TBD'} @ {selectedBooking.eventTime || 'TBD'}
+                  </strong>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="text-slate-400 block mb-0.5">Location / Address</span>
+                  <strong className="text-white text-sm">{selectedBooking.eventLocation}</strong>
+                </div>
+                {selectedBooking.additionalNotes && (
+                  <div className="sm:col-span-2">
+                    <span className="text-slate-400 block mb-0.5">Special Requirements</span>
+                    <p className="text-slate-200 bg-[#070914] p-2.5 rounded-lg border border-white/5">{selectedBooking.additionalNotes}</p>
+                  </div>
+                )}
               </div>
 
-              {/* Items List */}
-              <div className="space-y-3.5">
-                <h4 className="text-xs font-bold text-amber-500 uppercase tracking-wider">Requested Rental Items</h4>
-                <div className="space-y-2.5">
-                  {selectedBooking.items?.map((item, idx) => (
-                    <div key={idx} className="flex justify-between items-center text-xs bg-white/2 p-3 rounded-xl border border-white/5">
-                      <div>
-                        <p className="font-bold text-white text-sm">{item.item?.name || 'Rental Item'}</p>
-                        <p className="text-slate-400 mt-0.5">Price: ₹{item.price ?? item.item?.price} per unit</p>
+              {/* Requested Items WITH Photo & Full Description */}
+              <div className="space-y-2.5">
+                <h4 className="text-xs font-bold text-amber-400 uppercase tracking-wider">Requested Items</h4>
+                <div className="space-y-3">
+                  {selectedBooking.items?.map((bi, idx) => (
+                    <div key={idx} className="flex flex-col sm:flex-row gap-3.5 bg-white/[0.03] p-3.5 rounded-xl border border-white/10">
+                      <div className="w-full sm:w-24 h-36 sm:h-24 rounded-xl overflow-hidden bg-[#070914] border border-white/10 shrink-0">
+                        <SafeImage
+                          src={bi.item?.imageUrl}
+                          fallbackSrc="https://images.unsplash.com/photo-1508215885820-4585e5610d32?w=500&q=80"
+                          alt={bi.item?.name || 'Rental Item'}
+                          className="w-full h-full object-cover"
+                        />
                       </div>
-                      <div className="text-right shrink-0">
-                        <p className="font-black text-white text-sm">× {item.quantity}</p>
-                        <p className="text-amber-500 font-bold mt-0.5">₹{((item.price ?? item.item?.price) * item.quantity).toFixed(2)}</p>
+                      <div className="flex-1 min-w-0 flex flex-col justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-white text-sm sm:text-base">{bi.item?.name || 'Rental Item'}</p>
+                          <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+                            {bi.item?.description || 'No description available for this item.'}
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-white/5 text-xs">
+                          <span className="text-slate-300">
+                            ₹{Number(bi.price ?? bi.item?.price ?? 0).toLocaleString()} &times; <strong className="text-white">{bi.quantity} unit{bi.quantity > 1 ? 's' : ''}</strong>
+                          </span>
+                          <span className="text-amber-400 font-black text-sm">
+                            ₹{Number((bi.price ?? bi.item?.price ?? 0) * bi.quantity).toLocaleString()}
+                          </span>
+                        </div>
                       </div>
                     </div>
                   ))}
                 </div>
               </div>
 
-              {/* Status Transition Selector */}
-              <div className="bg-white/2 border border-white/5 p-4 rounded-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div>
-                  <span className="text-xs font-bold text-slate-400 uppercase tracking-wider block">Update Booking Status</span>
-                  <span className="text-[10px] text-slate-500 mt-1 block">Transition booking to a different state</span>
+              {/* Interactive Booking Status Tracker */}
+              <div className="bg-white/[0.02] border border-white/10 p-4 rounded-xl space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-amber-400 uppercase tracking-wider">Update Booking Status</span>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleBookingStatusChange(selectedBooking.id, 'REJECTED')}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                        currentStatus === 'REJECTED'
+                          ? 'bg-rose-500 text-white border-rose-500'
+                          : 'bg-rose-500/10 text-rose-400 border-rose-500/25 hover:bg-rose-500/20'
+                      }`}
+                    >
+                      Reject
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleBookingStatusChange(selectedBooking.id, 'CANCELLED')}
+                      className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                        currentStatus === 'CANCELLED'
+                          ? 'bg-slate-500 text-white border-slate-500'
+                          : 'bg-white/5 text-slate-400 border-white/10 hover:bg-white/10'
+                      }`}
+                    >
+                      Cancel
+                    </button>
+                  </div>
                 </div>
-                <select
-                  value={selectedBooking.status}
-                  onChange={async (e) => {
-                    const nextStatus = e.target.value;
-                    try {
-                      await handleBookingStatusChange(selectedBooking.id, nextStatus);
-                      setSelectedBooking({ ...selectedBooking, status: nextStatus });
-                      // Fetch updated booking list to refresh main UI
-                      const data = await api.getBookings();
-                      setBookingsList(data || []);
-                    } catch (err) {}
-                  }}
-                  className="bg-[#070914] border border-white/10 text-white rounded-xl px-4 py-2 text-xs focus:ring-1 focus:ring-amber-500 focus:outline-none w-full sm:w-48 font-bold"
-                >
-                  <option value="PENDING">Pending Confirmation</option>
-                  <option value="APPROVED">Approved</option>
-                  <option value="REJECTED">Rejected</option>
-                </select>
+
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                  {TRACKING_STAGES.map((stage, idx) => {
+                    const isActive = stageIdx === idx;
+                    const isDone = stageIdx > idx;
+                    return (
+                      <button
+                        key={stage.value}
+                        type="button"
+                        onClick={() => handleBookingStatusChange(selectedBooking.id, stage.value)}
+                        className={`p-2.5 rounded-xl border text-center transition-all cursor-pointer flex flex-col items-center gap-1 ${
+                          isActive
+                            ? 'bg-amber-500 text-black border-amber-400 font-extrabold shadow-md shadow-amber-500/20'
+                            : isDone
+                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30 font-bold'
+                            : 'bg-[#070914] text-slate-400 border-white/10 hover:border-amber-400/40 hover:text-white'
+                        }`}
+                      >
+                        <CheckCircle2 className={`w-4 h-4 ${isActive ? 'text-black' : isDone ? 'text-emerald-400' : 'text-slate-600'}`} />
+                        <span className="text-[10px] leading-tight">{stage.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Payment Tracking & Notes */}
+              <div className="bg-white/[0.02] border border-white/10 p-4 rounded-xl space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <Wallet className="w-4 h-4" /> Payment Tracking &amp; Notes
+                  </span>
+                  <span className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full border ${
+                    totalAmt > 0 && remainingDue === 0
+                      ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                      : enteredPaid > 0
+                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                      : 'bg-white/5 text-slate-400 border-white/10'
+                  }`}>
+                    {totalAmt > 0 && remainingDue === 0 ? 'Fully Paid' : `Due: ₹${remainingDue.toLocaleString()}`}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">Amount Paid (₹)</label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      value={paymentPaidInput}
+                      onChange={(e) => setPaymentPaidInput(e.target.value)}
+                      placeholder="e.g. 20000"
+                      className="w-full px-3.5 py-2 bg-[#070914] border border-white/10 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-400 mb-1">Remaining Balance (₹)</label>
+                    <div className="w-full px-3.5 py-2 bg-[#070914]/60 border border-white/5 rounded-xl text-sm font-bold text-amber-400">
+                      ₹{remainingDue.toLocaleString()} <span className="text-[11px] font-normal text-slate-500">/ ₹{totalAmt.toLocaleString()}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">Payment Notes</label>
+                  <textarea
+                    rows="2"
+                    value={paymentNotesInput}
+                    onChange={(e) => setPaymentNotesInput(e.target.value)}
+                    placeholder="e.g. ₹20,000 advance paid via UPI, ₹30,000 remaining on event day..."
+                    className="w-full px-3.5 py-2 bg-[#070914] border border-white/10 rounded-xl text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 resize-none"
+                  />
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={handleSavePayment}
+                    disabled={savingPayment}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-black font-extrabold text-xs cursor-pointer disabled:opacity-60"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    {savingPayment ? 'Saving...' : 'Save Payment Info'}
+                  </button>
+                </div>
               </div>
             </div>
 
-            <div className="p-6 border-t border-white/5 flex flex-wrap gap-3 bg-white/2 rounded-b-2xl justify-between items-center">
-              <div className="text-left shrink-0">
-                <span className="text-[10px] text-slate-400 uppercase tracking-wider block font-bold">Estimated Total</span>
-                <span className="text-base font-black text-amber-500">₹{selectedBooking.totalAmount?.toFixed(2)}</span>
+            <div className="p-4 sm:p-5 border-t border-white/10 flex flex-wrap justify-between items-center gap-3 bg-white/[0.02]">
+              <div>
+                <span className="text-[10px] text-slate-400 uppercase font-bold block">Total Estimate</span>
+                <span className="text-base font-black text-amber-400">₹{totalAmt.toLocaleString()}</span>
               </div>
-              <div className="flex space-x-2">
+              <div className="flex items-center gap-2">
                 {(selectedBooking.whatsAppNumber || selectedBooking.user?.phone) && (
                   <>
-                    <a 
+                    <a
                       href={`tel:${selectedBooking.whatsAppNumber || selectedBooking.user?.phone}`}
-                      className="flex items-center px-4 py-2 bg-white/5 hover:bg-white/10 text-white border border-white/10 rounded-xl text-xs font-bold transition-all"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white/5 hover:bg-white/10 text-white border border-white/10 rounded-xl text-xs font-bold"
                     >
-                      <Phone className="w-4 h-4 mr-1.5" />
-                      Call Customer
+                      <Phone className="w-3.5 h-3.5" /> Call
                     </a>
-                    <a 
-                      href={`https://wa.me/${(selectedBooking.whatsAppNumber || selectedBooking.user?.phone).replace(/\+/g, '').replace(/[-\s]/g, '').trim()}`}
+                    <a
+                      href={`https://wa.me/${cleanPhone(selectedBooking.whatsAppNumber || selectedBooking.user?.phone)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center px-4 py-2 bg-emerald-500 hover:bg-emerald-400 text-black rounded-xl text-xs font-extrabold transition-all shadow-md shadow-emerald-500/10"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-500 hover:bg-emerald-400 text-black rounded-xl text-xs font-extrabold"
                     >
-                      <MessageCircle className="w-4 h-4 mr-1.5 fill-black" />
-                      WhatsApp
+                      <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
                     </a>
                   </>
                 )}
@@ -1971,7 +1328,18 @@ const AdminDashboard = () => {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
+
+      <ConfirmDialog
+        isOpen={!!deleteUserTarget}
+        title="Delete Customer?"
+        message={`Are you sure you want to delete "${deleteUserTarget?.firstName || deleteUserTarget?.email || 'this customer'}"? This action cannot be undone.`}
+        confirmLabel="Yes, Delete"
+        loading={deletingUser}
+        onConfirm={confirmUserDelete}
+        onCancel={() => setDeleteUserTarget(null)}
+      />
     </div>
   );
 };
